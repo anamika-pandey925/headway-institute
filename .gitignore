@@ -1,0 +1,9 @@
+node_modules
+headway-website/node_modules
+headway-website/dist
+*.local
+.env
+.env.*
+!.env.example
+*.zip
+.DS_Store

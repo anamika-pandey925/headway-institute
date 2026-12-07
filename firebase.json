@@ -1,0 +1,8 @@
+{
+  "firestore": {
+    "rules": "headway-website/firestore.rules"
+  },
+  "storage": {
+    "rules": "headway-website/storage.rules"
+  }
+}

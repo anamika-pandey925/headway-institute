@@ -1,0 +1,30 @@
+{
+  "installCommand": "npm install --prefix headway-website --include=dev --no-audit --no-fund",
+  "buildCommand": "npm run build --prefix headway-website",
+  "outputDirectory": "headway-website/dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-XSS-Protection",
+          "value": "1; mode=block"
+        }
+      ]
+    }
+  ]
+}
