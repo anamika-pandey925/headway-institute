@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active != false
+        ) ||
+        (
+          request.auth.token.email != null &&
+          exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.active != false
+        )
+      );
+    }
+
+    // Explicit admin allowlist: signed-in user can only read their own record; client writes are blocked
+    match /admins/{adminId} {
+      allow read: if request.auth != null && (
+        adminId == request.auth.uid ||
+        (request.auth.token.email != null && adminId == request.auth.token.email.lower())
+      );
+      allow write: if false;
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 160 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidIndianMobile(val) {
+      return val is string && val.matches('^[6-9][0-9]{9}$');
+    }
+
+    // Admission enquiries: Public can create valid enquiries with strict field/length validation & privacy consent;
+    // only explicitly authorized admins can read/update/delete
+    match /admission_enquiries/{enquiryId} {
+      allow create: if request.resource.data.keys().hasOnly([
+                      'studentName', 'mobile', 'whatsapp', 'email',
+                      'course', 'qualification', 'studyMode', 'message',
+                      'privacyConsent', 'status', 'adminNotes', 'createdAt'
+                    ])
+                    && isNonEmptyString(request.resource.data.studentName, 2, 120)
+                    && isValidIndianMobile(request.resource.data.mobile)
+                    && isValidIndianMobile(request.resource.data.whatsapp)
+                    && request.resource.data.email is string
+                    && (request.resource.data.email.size() == 0 || isValidEmail(request.resource.data.email))
+                    && isNonEmptyString(request.resource.data.course, 2, 160)
+                    && isNonEmptyString(request.resource.data.qualification, 2, 160)
+                    && isNonEmptyString(request.resource.data.studyMode, 2, 160)
+                    && request.resource.data.message is string
+                    && request.resource.data.message.size() <= 2000
+                    && request.resource.data.privacyConsent == true
+                    && request.resource.data.status == 'new'
+                    && request.resource.data.adminNotes == ''
+                    && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Contact form messages: Public can create valid messages with strict field/length validation & privacy consent;
+    // only explicitly authorized admins can read/update/delete
+    match /contact_messages/{messageId} {
+      allow create: if request.resource.data.keys().hasOnly([
+                      'name', 'email', 'phone', 'subject', 'message',
+                      'privacyConsent', 'isRead', 'adminNotes', 'createdAt'
+                    ])
+                    && isNonEmptyString(request.resource.data.name, 2, 120)
+                    && isValidEmail(request.resource.data.email)
+                    && isValidIndianMobile(request.resource.data.phone)
+                    && request.resource.data.subject is string
+                    && request.resource.data.subject.size() <= 200
+                    && isNonEmptyString(request.resource.data.message, 2, 2000)
+                    && request.resource.data.privacyConsent == true
+                    && request.resource.data.isRead == false
+                    && request.resource.data.adminNotes == ''
+                    && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Publicly readable catalog & institute info; writable only by explicitly authorized admins
+    match /courses/{courseId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /gallery/{imageId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /testimonials/{testimonialId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Institute settings: Admin-only read & write (public visitors must never read admin settings)
+    match /settings/{settingId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
