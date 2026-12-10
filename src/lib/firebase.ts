@@ -159,7 +159,7 @@ export function classifyFirestoreError(err: unknown): ClassifiedFirestoreError {
       category: 'permission-denied',
       code: 'permission-denied',
       message:
-        'Permission denied by Firestore security rules. Ensure your account is authorized in the admins collection and the latest rules are deployed.',
+        'Permission denied by Firestore security rules. Ensure the latest Firestore rules are deployed.',
     }
   }
 

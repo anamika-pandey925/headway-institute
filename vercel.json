@@ -1,10 +1,7 @@
 {
-  "installCommand": "npm install --prefix headway-website --include=dev --no-audit --no-fund",
-  "buildCommand": "npm run build --prefix headway-website",
-  "outputDirectory": "headway-website/dist",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ],

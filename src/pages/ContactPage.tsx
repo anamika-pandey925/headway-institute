@@ -1,12 +1,26 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { db, isFirebaseConfigured, withFirestoreTimeout } from '../lib/firebase'
 import { Helmet } from 'react-helmet-async'
-import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle, Loader } from 'lucide-react'
+import {
+  CheckCircle,
+  Clock,
+  Loader,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Send,
+} from 'lucide-react'
 import { useBrand } from '../hooks/useBrand'
-import { submitFormViaEmail, buildWhatsAppUrl } from '../lib/formSubmit'
-import FormStatusNotice from '../components/ui/FormStatusNotice'
+import {
+  buildDeliveryReport,
+  buildWhatsAppUrl,
+  submitFormViaEmail,
+  type DeliveryReport,
+} from '../lib/formSubmit'
+import FormStatusNotice, { DeliveryStatusCards } from '../components/ui/FormStatusNotice'
 import SocialLinks from '../components/ui/SocialLinks'
 
 interface ContactFormData {
@@ -21,10 +35,12 @@ interface ContactFormData {
 
 export default function ContactPage() {
   const BRAND = useBrand()
-  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'activation' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'partial' | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState('')
+  const [deliveryReport, setDeliveryReport] = useState<DeliveryReport | null>(null)
   const [lastPayload, setLastPayload] = useState<ContactFormData | null>(null)
   const [readyToSubmit, setReadyToSubmit] = useState(false)
+  const isSubmittingRef = useRef(false)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setReadyToSubmit(true), 1500)
@@ -39,6 +55,9 @@ export default function ContactPage() {
   } = useForm<ContactFormData>({ defaultValues: { privacyConsent: false, honeypot: '' } })
 
   const onSubmit = async (data: ContactFormData) => {
+    if (isSubmittingRef.current) {
+      return
+    }
     if (data.honeypot && data.honeypot.trim().length > 0) {
       return
     }
@@ -58,75 +77,81 @@ export default function ContactPage() {
       // Ignore storage errors
     }
 
+    isSubmittingRef.current = true
     setStatus('submitting')
     setErrorMsg('')
+    setDeliveryReport(null)
     setLastPayload(data)
 
-    const cleanPayload = {
-      name: data.name.trim(),
-      email: data.email.trim(),
-      phone: data.phone.trim(),
-      subject: (data.subject || '').trim(),
-      message: data.message.trim(),
-      privacyConsent: Boolean(data.privacyConsent),
-    }
-
-    // 1. Email delivery via FormSubmit (preserved for all submissions)
-    const emailPromise = submitFormViaEmail({
-      recipientEmail: BRAND.email,
-      subject: `New Contact Message${cleanPayload.subject ? `: ${cleanPayload.subject}` : ''} – ${cleanPayload.name}`,
-      replyTo: cleanPayload.email,
-      fields: {
-        'Full Name': cleanPayload.name,
-        'Mobile Number': cleanPayload.phone,
-        Email: cleanPayload.email,
-        Subject: cleanPayload.subject || 'General Enquiry',
-        Message: cleanPayload.message,
-        Source: 'Contact Page Form',
-      },
-    })
-
-    // 2. Separate database storage in Cloud Firestore when configured
-    const dbPromise = isFirebaseConfigured
-      ? withFirestoreTimeout(
-          addDoc(collection(db, 'contact_messages'), {
-            ...cleanPayload,
-            isRead: false,
-            adminNotes: '',
-            createdAt: serverTimestamp(),
-          }),
-          15000,
-          'Submitting contact message'
-        )
-      : Promise.resolve(null)
-
-    const [emailOutcome, dbOutcome] = await Promise.allSettled([emailPromise, dbPromise])
-
-    const emailSent =
-      emailOutcome.status === 'fulfilled' && emailOutcome.value.status === 'sent'
-    const activationRequired =
-      emailOutcome.status === 'fulfilled' && emailOutcome.value.status === 'activation-required'
-    const dbSaved = isFirebaseConfigured && dbOutcome.status === 'fulfilled'
-
-    if (isFirebaseConfigured && dbOutcome.status === 'rejected') {
-      console.error('Firestore contact storage error:', dbOutcome.reason)
-    }
-
-    if (dbSaved || emailSent) {
-      try {
-        sessionStorage.setItem('hw_last_contact_ts', String(Date.now()))
-      } catch {
-        // Ignore storage errors
+    try {
+      const cleanPayload = {
+        name: data.name.trim(),
+        email: data.email.trim(),
+        phone: data.phone.trim(),
+        subject: (data.subject || '').trim(),
+        message: data.message.trim(),
+        privacyConsent: Boolean(data.privacyConsent),
       }
-      setStatus('success')
-      reset({ privacyConsent: false, honeypot: '' })
-    } else if (activationRequired) {
-      setStatus('activation')
-    } else {
-      setErrorMsg(
-        `Unable to send message right now. Please call ${BRAND.phone} or message on WhatsApp.`
-      )
-      setStatus('error')
+
+      // 1. Save message in Cloud Firestore first
+      const dbPromise = isFirebaseConfigured
+        ? withFirestoreTimeout(
+            addDoc(collection(db, 'contact_messages'), {
+              ...cleanPayload,
+              isRead: false,
+              adminNotes: '',
+              createdAt: serverTimestamp(),
+            }),
+            15000,
+            'Submitting contact message'
+          )
+        : Promise.resolve(null)
+
+      const [dbOutcome] = await Promise.allSettled([dbPromise])
+
+      // 2. Server-side email delivery via /api/send-email
+      const emailPromise = submitFormViaEmail({
+        subject: `New Contact Message${cleanPayload.subject ? `: ${cleanPayload.subject}` : ''} – ${cleanPayload.name}`,
+        replyTo: cleanPayload.email,
+        honeypot: data.honeypot,
+        fields: {
+          'Full Name': cleanPayload.name,
+          'Mobile Number': cleanPayload.phone,
+          Email: cleanPayload.email,
+          Subject: cleanPayload.subject || 'General Enquiry',
+          Message: cleanPayload.message,
+          Source: 'Contact Page Form',
+        },
+      })
+
+      const [emailOutcome] = await Promise.allSettled([emailPromise])
+
+      const report = buildDeliveryReport({
+        isFirebaseConfigured,
+        dbOutcome,
+        emailOutcome,
+        dbSuccessDetail: 'Saved to Headway Institute contact inbox.',
+        dbLogLabel: 'Firestore contact storage error',
+      })
+      setDeliveryReport(report)
+
+      // Show success only when the database operation succeeds; preserve saved message if email fails
+      if (report.db.ok) {
+        try {
+          sessionStorage.setItem('hw_last_contact_ts', String(Date.now()))
+        } catch {
+          // Ignore storage errors
+        }
+        setStatus(report.email.ok ? 'success' : 'partial')
+        reset({ privacyConsent: false, honeypot: '' })
+      } else {
+        setErrorMsg(
+          `Database storage failed, so your message was not saved. Please check the statuses below or call ${BRAND.phone} / message on WhatsApp.`
+        )
+        setStatus('error')
+      }
+    } finally {
+      isSubmittingRef.current = false
     }
   }
 
@@ -301,22 +326,52 @@ export default function ContactPage() {
                 Have a question? Write to us and our team will respond promptly.
               </p>
 
-              {status === 'success' ? (
-                <div className="text-center py-8 bg-green-50 rounded-2xl border border-green-200 px-4">
-                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              {status === 'success' || status === 'partial' ? (
+                <div
+                  className="text-center py-8 rounded-2xl border px-4 bg-green-50 border-green-200"
+                >
+                  <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 bg-green-100">
                     <CheckCircle size={32} className="text-green-600" />
                   </div>
-                  <h3 className="font-bold text-[#0B1736] font-['Poppins'] mb-2">Message Sent!</h3>
+                  <h3 className="font-bold text-[#0B1736] font-['Poppins'] mb-2">
+                    {status === 'success' ? 'Message Sent!' : 'Message Saved Successfully'}
+                  </h3>
                   <p className="text-gray-600 text-sm mb-4">
-                    Thank you for contacting Headway Institute! Our team will get in touch with you.
+                    {status === 'success'
+                      ? 'Thank you for contacting Headway Institute! Our team will get in touch with you.'
+                      : 'Thank you! Your message is safely recorded in our database. Email notification could not be delivered, so you can also reach us via WhatsApp or phone.'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setStatus('idle')}
-                    className="btn bg-white border border-gray-200 text-gray-700 text-xs"
-                  >
-                    Send Another Message
-                  </button>
+                  {deliveryReport && (
+                    <div className="mb-5">
+                      <DeliveryStatusCards report={deliveryReport} centered />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-3 justify-center">
+                    <a
+                      href={fallbackWhatsAppUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn bg-green-600 text-white hover:bg-green-700 text-xs"
+                    >
+                      <MessageCircle size={15} /> Message on WhatsApp
+                    </a>
+                    <a
+                      href={`tel:${BRAND.phone}`}
+                      className="btn bg-[#0B1736] text-white hover:bg-[#1E4FD6] text-xs"
+                    >
+                      <Phone size={15} /> Call {BRAND.phone}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatus('idle')
+                        setDeliveryReport(null)
+                      }}
+                      className="btn bg-white border border-gray-200 text-gray-700 text-xs"
+                    >
+                      Send Another Message
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -337,7 +392,11 @@ export default function ContactPage() {
                       </label>
                       <input
                         id="contact-name"
-                        {...register('name', { required: 'Name is required' })}
+                        {...register('name', {
+                          required: 'Name is required',
+                          minLength: { value: 2, message: 'Please enter at least 2 characters' },
+                          maxLength: { value: 120, message: 'Name cannot exceed 120 characters' },
+                        })}
                         className={`input-field ${errors.name ? 'border-red-400' : ''}`}
                         placeholder="Your full name"
                       />
@@ -385,10 +444,14 @@ export default function ContactPage() {
                     </label>
                     <input
                       id="contact-subject"
-                      {...register('subject')}
-                      className="input-field"
+                      maxLength={200}
+                      {...register('subject', {
+                        maxLength: { value: 200, message: 'Subject cannot exceed 200 characters' },
+                      })}
+                      className={`input-field ${errors.subject ? 'border-red-400' : ''}`}
                       placeholder="e.g. Admission Guidance / School Coaching Enquiry"
                     />
+                    {errors.subject && <p className="text-red-600 text-xs mt-1">{errors.subject.message}</p>}
                   </div>
 
                   <div>
@@ -397,7 +460,12 @@ export default function ContactPage() {
                     </label>
                     <textarea
                       id="contact-message"
-                      {...register('message', { required: 'Message is required' })}
+                      maxLength={1000}
+                      {...register('message', {
+                        required: 'Message is required',
+                        minLength: { value: 2, message: 'Please enter at least 2 characters' },
+                        maxLength: { value: 1000, message: 'Message cannot exceed 1000 characters' },
+                      })}
                       className={`input-field resize-none ${errors.message ? 'border-red-400' : ''}`}
                       placeholder="How can we help you?"
                       rows={4}
@@ -423,11 +491,10 @@ export default function ContactPage() {
                     )}
                   </div>
 
-                  {(status === 'activation' || status === 'error') && (
+                  {status === 'error' && (
                     <FormStatusNotice
-                      status={status}
                       errorMsg={errorMsg}
-                      brandEmail={BRAND.email}
+                      deliveryReport={deliveryReport}
                       brandPhone={BRAND.phone}
                       whatsappUrl={fallbackWhatsAppUrl}
                     />

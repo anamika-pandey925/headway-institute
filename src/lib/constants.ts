@@ -9,7 +9,7 @@ export const BRAND = {
   phone: '+91 7056975713',
   secondaryPhone: '+91 7056975173',
   phones: ['+91 7056975713', '+91 7056975173'],
-  whatsappNumber: '917056975713',
+  whatsappNumber: '917056975173',
   email: 'headywayinstitute@gmail.com',
   address: {
     line1: 'Gali No. 2, Nahra Nahri Road,',
@@ -25,7 +25,7 @@ export const BRAND = {
     facebook: 'https://www.facebook.com/share/1cuhRD5Ycs/',
     linkedin: 'https://www.linkedin.com/in/headway-institute-coaching-centre-335517449/',
     email: 'mailto:headywayinstitute@gmail.com',
-    whatsapp: 'https://wa.me/917056975713?text=Hello%20Headway%20Institute%2C%20I%20want%20information%20about%20your%20courses%20and%20admissions.',
+    whatsapp: 'https://wa.me/917056975173?text=Hello%20Headway%20Institute%2C%20I%20want%20information%20about%20your%20courses%20and%20admissions.',
   },
   mapSearchUrl: 'https://www.google.com/maps/place/Headway+institute+%26+coaching+centre/@28.6926476,76.9323142,17z/data=!3m1!4b1!4m6!3m5!1s0x390d09007f8f2b55:0x1901527013c1d915!8m2!3d28.6926476!4d76.9323142!16s%2Fg%2F11whs66ywk',
   mapEmbedUrl: 'https://www.google.com/maps?q=Headway+institute+%26+coaching+centre,+Bahadurgarh,+Haryana+124507&ll=28.6926476,76.9323142&z=16&output=embed',

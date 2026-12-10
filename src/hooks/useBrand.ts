@@ -67,7 +67,7 @@ function merge(s: Partial<InstituteSettings>): Brand {
   b.phone = clean(s.phone) ?? b.phone
   b.secondaryPhone = clean(s.secondaryPhone) ?? b.secondaryPhone
   b.phones = [b.phone, b.secondaryPhone]
-  b.whatsappNumber = normalizeWhatsappNumber(b.phone, DEFAULT_BRAND.whatsappNumber)
+  b.whatsappNumber = normalizeWhatsappNumber(b.secondaryPhone, DEFAULT_BRAND.whatsappNumber)
   b.email = clean(s.email) ?? b.email
   b.social.email = `mailto:${b.email}`
   b.social.whatsapp = getWhatsAppCourseUrl(undefined, b.whatsappNumber)
