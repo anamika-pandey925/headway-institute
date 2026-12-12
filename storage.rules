@@ -1,16 +1,53 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Gallery photos: public can view; only signed-in admin can upload/delete,
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        (
+          firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) &&
+          firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.active != false &&
+          (
+            !('role' in firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data) ||
+            firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+          )
+        ) ||
+        (
+          request.auth.token.email != null &&
+          firestore.exists(/databases/(default)/documents/admins/$(request.auth.token.email.lower())) &&
+          firestore.get(/databases/(default)/documents/admins/$(request.auth.token.email.lower())).data.active != false &&
+          (
+            !('role' in firestore.get(/databases/(default)/documents/admins/$(request.auth.token.email.lower())).data) ||
+            firestore.get(/databases/(default)/documents/admins/$(request.auth.token.email.lower())).data.role == 'admin'
+          )
+        )
+      );
+    }
+
+    function isActiveStudent() {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/students/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/students/$(request.auth.uid)).data.active == true;
+    }
+
+    // Gallery photos: public can view; only explicitly authorized admins can upload/delete,
     // images only, max 5 MB.
     match /gallery/{fileName} {
       allow read: if true;
-      allow write: if request.auth != null
+      allow write: if isAdmin()
                    && request.resource != null
                    && request.resource.contentType.matches('image/.*')
                    && request.resource.size < 5 * 1024 * 1024;
-      allow delete: if request.auth != null;
+      allow delete: if isAdmin();
     }
+
+    // Future study materials & videos: active students can read; admin-only write/delete
+    match /study-materials/{allPaths=**} {
+      allow read: if isAdmin() || isActiveStudent();
+      allow write, delete: if isAdmin();
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
