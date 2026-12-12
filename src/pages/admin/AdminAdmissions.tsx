@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from '../../lib/firebase'
 import { COURSES } from '../../lib/courses'
+import { buildWhatsAppUrl, openWhatsApp } from '../../lib/constants'
 import {
   Search,
   Filter,
@@ -527,11 +528,17 @@ export default function AdminAdmissions() {
                           </button>
                           {waNum && (
                             <a
-                              href={`https://wa.me/91${waNum}?text=${encodeURIComponent(
+                              href={buildWhatsAppUrl(
+                                `91${waNum}`,
                                 `Hello ${studentName}, greetings from Headway Institute Bahadurgarh regarding your enquiry for ${enq.course}.`
-                              )}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              )}
+                              onClick={(e) => {
+                                e.preventDefault()
+                                openWhatsApp(
+                                  `91${waNum}`,
+                                  `Hello ${studentName}, greetings from Headway Institute Bahadurgarh regarding your enquiry for ${enq.course}.`
+                                )
+                              }}
                               className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 dark:hover:bg-green-950/50"
                               title="WhatsApp"
                             >
@@ -816,9 +823,11 @@ export default function AdminAdmissions() {
                 <div className="mt-5 pt-4 border-t border-gray-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <a
-                      href={`https://wa.me/91${selectedEnquiry.whatsapp || selectedEnquiry.mobile}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={buildWhatsAppUrl(`91${selectedEnquiry.whatsapp || selectedEnquiry.mobile}`, '')}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        openWhatsApp(`91${selectedEnquiry.whatsapp || selectedEnquiry.mobile}`, '')
+                      }}
                       className="btn bg-green-600 text-white text-xs px-3 py-2"
                     >
                       <MessageCircle size={14} /> WhatsApp

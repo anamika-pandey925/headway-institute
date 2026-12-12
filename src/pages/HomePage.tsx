@@ -29,6 +29,7 @@ import EnquiryForm from '../components/ui/EnquiryForm'
 import SocialLinks from '../components/ui/SocialLinks'
 import TestimonialCard from '../components/ui/TestimonialCard'
 import { COURSE_CATEGORIES } from '../lib/courses'
+import { openWhatsApp } from '../lib/constants'
 import { useBrand, type Brand } from '../hooks/useBrand'
 import { useCourses } from '../hooks/useCourses'
 import { useNotices } from '../hooks/useNotices'
@@ -311,8 +312,10 @@ export default function HomePage() {
                 <div className="pt-4 border-t border-white/15 flex items-center justify-between gap-2">
                   <a
                     href={BRAND.social.whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      openWhatsApp(BRAND.whatsappNumber)
+                    }}
                     className="flex-1 inline-flex items-center justify-center gap-2 bg-green-500 hover:bg-green-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition-colors"
                   >
                     <MessageCircle size={15} /> WhatsApp Enquiry

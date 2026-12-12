@@ -6,6 +6,7 @@ const MAX_SUBJECT_LENGTH = 200
 const MAX_FIELD_KEY_LENGTH = 80
 const MAX_FIELD_VALUE_LENGTH = 4000
 const MAX_MESSAGE_LENGTH = 1000
+let hasLoggedMissingConfig = false
 
 function hasNewline(value) {
   return /[\r\n]/.test(value)
@@ -205,15 +206,25 @@ export default async function handler(req, res) {
     const missing = []
     if (!emailUser) missing.push('EMAIL_USER')
     if (!emailAppPassword) missing.push('EMAIL_APP_PASSWORD')
-    console.error(
-      `Email delivery unconfigured (env=${process.env.VERCEL_ENV || 'local'}, missing=${missing.join(',')})`
-    )
+    const envName = process.env.VERCEL_ENV || 'local'
+    if (!hasLoggedMissingConfig) {
+      hasLoggedMissingConfig = true
+      const guidance =
+        envName === 'local'
+          ? 'Add them to your gitignored .env.local file (without VITE_ prefix) and restart the dev server.'
+          : 'Set them in Vercel Project Settings -> Environment Variables and redeploy.'
+      console.warn(
+        `Email delivery not configured (env=${envName}, missing=${missing.join(', ')}). ${guidance}`
+      )
+    }
     return sendJson(res, 503, {
       ok: false,
       configured: false,
       missing,
       error:
-        'Server email delivery is not configured yet (set EMAIL_USER, EMAIL_APP_PASSWORD, and EMAIL_TO in Vercel Environment Variables and redeploy).',
+        envName === 'local'
+          ? 'Local email delivery is not configured. Add EMAIL_USER, EMAIL_APP_PASSWORD, and EMAIL_TO to .env.local (server-only, no VITE_ prefix) and restart `npm run dev`.'
+          : 'Server email delivery is not configured yet (set EMAIL_USER, EMAIL_APP_PASSWORD, and EMAIL_TO in Vercel Environment Variables and redeploy).',
     })
   }
 

@@ -10,6 +10,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from '../../lib/firebase'
+import { buildWhatsAppUrl, openWhatsApp } from '../../lib/constants'
 import {
   Search,
   Mail,
@@ -453,9 +454,11 @@ export default function AdminContacts() {
                 {selectedMessage.phone && (
                   <>
                     <a
-                      href={`https://wa.me/91${selectedMessage.phone}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={buildWhatsAppUrl(`91${selectedMessage.phone}`, '')}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        openWhatsApp(`91${selectedMessage.phone}`, '')
+                      }}
                       className="btn bg-green-600 text-white text-xs px-3 py-2"
                     >
                       <MessageCircle size={14} /> WhatsApp

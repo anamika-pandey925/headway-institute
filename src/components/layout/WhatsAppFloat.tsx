@@ -1,4 +1,5 @@
 import { useBrand } from '../../hooks/useBrand'
+import { openWhatsApp } from '../../lib/constants'
 
 export default function WhatsAppFloat() {
   const BRAND = useBrand()
@@ -6,8 +7,10 @@ export default function WhatsAppFloat() {
   return (
     <a
       href={BRAND.social.whatsapp}
-      target="_blank"
-      rel="noopener noreferrer"
+      onClick={(e) => {
+        e.preventDefault()
+        openWhatsApp(BRAND.whatsappNumber)
+      }}
       className="whatsapp-float group"
       aria-label="Chat on WhatsApp with Headway Institute"
       title={`Chat on WhatsApp (${BRAND.phone})`}

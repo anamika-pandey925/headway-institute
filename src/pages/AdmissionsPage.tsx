@@ -5,6 +5,7 @@ import { CheckCircle, Phone, Mail, MapPin, Clock, MessageCircle, Sparkles } from
 import EnquiryForm from '../components/ui/EnquiryForm'
 import SocialLinks from '../components/ui/SocialLinks'
 import { useBrand } from '../hooks/useBrand'
+import { openWhatsApp } from '../lib/constants'
 
 const STEPS = [
   { step: '01', title: 'Submit Enquiry', desc: 'Fill the online admission enquiry form with your course interest and qualification.' },
@@ -125,8 +126,10 @@ export default function AdmissionsPage() {
                 <div className="mt-6 space-y-3">
                   <a
                     href={BRAND.social.whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      openWhatsApp(BRAND.whatsappNumber)
+                    }}
                     className="btn bg-green-600 hover:bg-green-700 text-white w-full justify-center text-sm rounded-xl"
                   >
                     <MessageCircle size={16} /> Chat on WhatsApp

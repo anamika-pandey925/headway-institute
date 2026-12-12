@@ -9,9 +9,22 @@ function localSendEmailPlugin(mode: string): Plugin {
     name: 'local-send-email-api',
     configureServer(server) {
       // Load server-only env vars from root .env* into Node process.env only
+      // (never exposed to browser code because they do not use the VITE_ prefix).
       const appEnv = loadEnv(mode, process.cwd(), '')
       for (const key of ['EMAIL_USER', 'EMAIL_APP_PASSWORD', 'EMAIL_TO']) {
-        process.env[key] ??= appEnv[key] || ''
+        if (!process.env[key] && appEnv[key]) {
+          process.env[key] = appEnv[key]
+        }
+      }
+      const missingEmailVars = ['EMAIL_USER', 'EMAIL_APP_PASSWORD'].filter(
+        (key) => !(process.env[key] || '').trim()
+      )
+      if (missingEmailVars.length > 0) {
+        server.config.logger.info(
+          `[local-send-email-api] Email delivery is disabled locally (missing: ${missingEmailVars.join(', ')}). ` +
+            'Add EMAIL_USER, EMAIL_APP_PASSWORD, and EMAIL_TO to .env.local and restart the dev server to test email sending. ' +
+            'Firestore submissions continue to work without email credentials.'
+        )
       }
 
       server.middlewares.use('/api/send-email', async (req, res, next) => {

@@ -14,13 +14,12 @@ import {
   Send,
 } from 'lucide-react'
 import { useBrand } from '../hooks/useBrand'
+import { openWhatsApp, openWhatsAppUrl } from '../lib/constants'
 import {
-  buildDeliveryReport,
   buildWhatsAppUrl,
   submitFormViaEmail,
-  type DeliveryReport,
 } from '../lib/formSubmit'
-import FormStatusNotice, { DeliveryStatusCards } from '../components/ui/FormStatusNotice'
+import FormStatusNotice from '../components/ui/FormStatusNotice'
 import SocialLinks from '../components/ui/SocialLinks'
 
 interface ContactFormData {
@@ -35,9 +34,8 @@ interface ContactFormData {
 
 export default function ContactPage() {
   const BRAND = useBrand()
-  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'partial' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState('')
-  const [deliveryReport, setDeliveryReport] = useState<DeliveryReport | null>(null)
   const [lastPayload, setLastPayload] = useState<ContactFormData | null>(null)
   const [readyToSubmit, setReadyToSubmit] = useState(false)
   const isSubmittingRef = useRef(false)
@@ -80,7 +78,6 @@ export default function ContactPage() {
     isSubmittingRef.current = true
     setStatus('submitting')
     setErrorMsg('')
-    setDeliveryReport(null)
     setLastPayload(data)
 
     try {
@@ -108,9 +105,29 @@ export default function ContactPage() {
         : Promise.resolve(null)
 
       const [dbOutcome] = await Promise.allSettled([dbPromise])
+      const dbSucceeded = isFirebaseConfigured && dbOutcome.status === 'fulfilled'
 
-      // 2. Server-side email delivery via /api/send-email
-      const emailPromise = submitFormViaEmail({
+      if (!dbSucceeded) {
+        if (dbOutcome.status === 'rejected') {
+          console.error('Firestore contact storage error:', dbOutcome.reason)
+        }
+        setErrorMsg(
+          `We could not send your message right now. Please try again or call ${BRAND.phone} / message us on WhatsApp.`
+        )
+        setStatus('error')
+        return
+      }
+
+      try {
+        sessionStorage.setItem('hw_last_contact_ts', String(Date.now()))
+      } catch {
+        // Ignore storage errors
+      }
+      setStatus('success')
+      reset({ privacyConsent: false, honeypot: '' })
+
+      // 2. Server-side email delivery in the background; never expose email errors to visitors
+      void submitFormViaEmail({
         subject: `New Contact Message${cleanPayload.subject ? `: ${cleanPayload.subject}` : ''} – ${cleanPayload.name}`,
         replyTo: cleanPayload.email,
         honeypot: data.honeypot,
@@ -122,34 +139,13 @@ export default function ContactPage() {
           Message: cleanPayload.message,
           Source: 'Contact Page Form',
         },
-      })
-
-      const [emailOutcome] = await Promise.allSettled([emailPromise])
-
-      const report = buildDeliveryReport({
-        isFirebaseConfigured,
-        dbOutcome,
-        emailOutcome,
-        dbSuccessDetail: 'Saved to Headway Institute contact inbox.',
-        dbLogLabel: 'Firestore contact storage error',
-      })
-      setDeliveryReport(report)
-
-      // Show success only when the database operation succeeds; preserve saved message if email fails
-      if (report.db.ok) {
-        try {
-          sessionStorage.setItem('hw_last_contact_ts', String(Date.now()))
-        } catch {
-          // Ignore storage errors
+      }).then((result) => {
+        if (result.status !== 'sent') {
+          console.error('Contact email notification failed:', result.message)
         }
-        setStatus(report.email.ok ? 'success' : 'partial')
-        reset({ privacyConsent: false, honeypot: '' })
-      } else {
-        setErrorMsg(
-          `Database storage failed, so your message was not saved. Please check the statuses below or call ${BRAND.phone} / message on WhatsApp.`
-        )
-        setStatus('error')
-      }
+      }).catch((err) => {
+        console.error('Contact email notification error:', err)
+      })
     } finally {
       isSubmittingRef.current = false
     }
@@ -302,8 +298,10 @@ export default function ContactPage() {
                   </a>
                   <a
                     href={BRAND.social.whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      openWhatsApp(BRAND.whatsappNumber)
+                    }}
                     className="btn bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm flex-1 justify-center rounded-xl"
                   >
                     <MessageCircle size={15} /> WhatsApp Chat
@@ -326,7 +324,7 @@ export default function ContactPage() {
                 Have a question? Write to us and our team will respond promptly.
               </p>
 
-              {status === 'success' || status === 'partial' ? (
+              {status === 'success' ? (
                 <div
                   className="text-center py-8 rounded-2xl border px-4 bg-green-50 border-green-200"
                 >
@@ -334,23 +332,18 @@ export default function ContactPage() {
                     <CheckCircle size={32} className="text-green-600" />
                   </div>
                   <h3 className="font-bold text-[#0B1736] font-['Poppins'] mb-2">
-                    {status === 'success' ? 'Message Sent!' : 'Message Saved Successfully'}
+                    Thank You! Your Message Has Been Sent Successfully.
                   </h3>
-                  <p className="text-gray-600 text-sm mb-4">
-                    {status === 'success'
-                      ? 'Thank you for contacting Headway Institute! Our team will get in touch with you.'
-                      : 'Thank you! Your message is safely recorded in our database. Email notification could not be delivered, so you can also reach us via WhatsApp or phone.'}
+                  <p className="text-gray-600 text-sm mb-6">
+                    Your details have been received. Our team will get in touch with you shortly.
                   </p>
-                  {deliveryReport && (
-                    <div className="mb-5">
-                      <DeliveryStatusCards report={deliveryReport} centered />
-                    </div>
-                  )}
                   <div className="flex flex-wrap gap-3 justify-center">
                     <a
                       href={fallbackWhatsAppUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        openWhatsAppUrl(fallbackWhatsAppUrl)
+                      }}
                       className="btn bg-green-600 text-white hover:bg-green-700 text-xs"
                     >
                       <MessageCircle size={15} /> Message on WhatsApp
@@ -365,7 +358,6 @@ export default function ContactPage() {
                       type="button"
                       onClick={() => {
                         setStatus('idle')
-                        setDeliveryReport(null)
                       }}
                       className="btn bg-white border border-gray-200 text-gray-700 text-xs"
                     >
@@ -494,7 +486,6 @@ export default function ContactPage() {
                   {status === 'error' && (
                     <FormStatusNotice
                       errorMsg={errorMsg}
-                      deliveryReport={deliveryReport}
                       brandPhone={BRAND.phone}
                       whatsappUrl={fallbackWhatsAppUrl}
                     />

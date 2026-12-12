@@ -3,17 +3,19 @@ import { useForm } from 'react-hook-form'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { db, isFirebaseConfigured, withFirestoreTimeout } from '../../lib/firebase'
 import { COURSE_CATEGORIES } from '../../lib/courses'
-import { AlertTriangle, CheckCircle, Loader, MessageCircle, Phone, ShieldCheck } from 'lucide-react'
-import { getWhatsAppCourseUrl } from '../../lib/constants'
+import { CheckCircle, Loader, MessageCircle, Phone, ShieldCheck } from 'lucide-react'
+import {
+  getBestWhatsAppUrl,
+  getWhatsAppCourseUrl,
+  openWhatsAppUrl,
+} from '../../lib/constants'
 import { useBrand } from '../../hooks/useBrand'
 import { useCourses } from '../../hooks/useCourses'
 import {
-  buildDeliveryReport,
   buildWhatsAppUrl,
   submitFormViaEmail,
-  type DeliveryReport,
 } from '../../lib/formSubmit'
-import FormStatusNotice, { DeliveryStatusCards } from './FormStatusNotice'
+import FormStatusNotice from './FormStatusNotice'
 
 interface FormData {
   studentName: string
@@ -53,10 +55,9 @@ const STUDY_MODES = [
 export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
   const BRAND = useBrand()
   const { publishedCourses } = useCourses()
-  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'partial' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState('')
-  const [deliveryReport, setDeliveryReport] = useState<DeliveryReport | null>(null)
-  const [submittedCourse, setSubmittedCourse] = useState('')
+  const [submittedWhatsAppUrl, setSubmittedWhatsAppUrl] = useState('')
   const [lastPayload, setLastPayload] = useState<FormData | null>(null)
   const mountedAt = useRef<number>(Date.now())
   const isSubmittingRef = useRef<boolean>(false)
@@ -91,6 +92,34 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
     }
   }
 
+  const buildAdmissionEnquiryWhatsAppMessage = (payload: {
+    studentName: string
+    mobile: string
+    email: string
+    course: string
+    qualification: string
+    message: string
+  }): string => {
+    return [
+      'Hello Headway Institute!',
+      '',
+      'I have submitted an admission enquiry through your website.',
+      '',
+      'My Details:',
+      `Name: ${payload.studentName}`,
+      `Mobile: ${payload.mobile}`,
+      `Email: ${payload.email || 'Not provided'}`,
+      `Course Interested In: ${payload.course}`,
+      `Qualification: ${payload.qualification}`,
+      'City: Not provided',
+      `Message: ${payload.message || 'None'}`,
+      '',
+      'I would like to know more about the admission process, fees and course details.',
+      '',
+      'Thank you.',
+    ].join('\n')
+  }
+
   const onSubmit = async (data: FormData) => {
     if (isSubmittingRef.current) {
       return
@@ -118,7 +147,6 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
     isSubmittingRef.current = true
     setStatus('submitting')
     setErrorMsg('')
-    setDeliveryReport(null)
     setLastPayload(data)
 
     try {
@@ -149,9 +177,33 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
         : Promise.resolve(null)
 
       const [dbOutcome] = await Promise.allSettled([dbPromise])
+      const dbSucceeded = isFirebaseConfigured && dbOutcome.status === 'fulfilled'
 
-      // 2. Send notification email through /api/send-email
-      const emailPromise = submitFormViaEmail({
+      if (!dbSucceeded) {
+        if (dbOutcome.status === 'rejected') {
+          console.error('Firestore enquiry storage error:', dbOutcome.reason)
+        }
+        setErrorMsg(
+          'We could not submit your enquiry right now. Please try again or continue on WhatsApp.'
+        )
+        setStatus('error')
+        return
+      }
+
+      try {
+        sessionStorage.setItem('hw_last_enquiry_ts', String(Date.now()))
+      } catch {
+        // Ignore storage errors
+      }
+
+      const whatsappMessage = buildAdmissionEnquiryWhatsAppMessage(cleanPayload)
+      const whatsappUrl = getBestWhatsAppUrl(BRAND.whatsappNumber, whatsappMessage)
+      setSubmittedWhatsAppUrl(whatsappUrl)
+      setStatus('success')
+      reset({ course: preselectedCourse || '', privacyConsent: false, honeypot: '' })
+
+      // 3. Send notification email in the background; never expose email errors to students
+      void submitFormViaEmail({
         subject: `New Admission Enquiry: ${cleanPayload.course || 'General'} – ${cleanPayload.studentName}`,
         replyTo: cleanPayload.email,
         honeypot: data.honeypot,
@@ -166,35 +218,13 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
           Message: cleanPayload.message || 'None',
           Source: 'Admission Enquiry Form',
         },
-      })
-
-      const [emailOutcome] = await Promise.allSettled([emailPromise])
-
-      const report = buildDeliveryReport({
-        isFirebaseConfigured,
-        dbOutcome,
-        emailOutcome,
-        dbSuccessDetail: 'Saved to Headway Institute enquiry database.',
-        dbLogLabel: 'Firestore enquiry storage error',
-      })
-      setDeliveryReport(report)
-
-      // Show success only when the database operation succeeds; preserve saved enquiry if email fails
-      if (report.db.ok) {
-        try {
-          sessionStorage.setItem('hw_last_enquiry_ts', String(Date.now()))
-        } catch {
-          // Ignore storage errors
+      }).then((result) => {
+        if (result.status !== 'sent') {
+          console.error('Enquiry email notification failed:', result.message)
         }
-        setSubmittedCourse(data.course)
-        setStatus(report.email.ok ? 'success' : 'partial')
-        reset({ course: preselectedCourse || '', privacyConsent: false, honeypot: '' })
-      } else {
-        setErrorMsg(
-          'Database storage failed, so your enquiry was not saved. Please check the statuses below or contact us directly on WhatsApp or phone.'
-        )
-        setStatus('error')
-      }
+      }).catch((err) => {
+        console.error('Enquiry email notification error:', err)
+      })
     } finally {
       isSubmittingRef.current = false
     }
@@ -203,60 +233,41 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
   const fallbackWhatsAppUrl = lastPayload
     ? buildWhatsAppUrl(
         BRAND.whatsappNumber,
-        `Hello Headway Institute, here is my admission enquiry:\nName: ${lastPayload.studentName}\nMobile: ${lastPayload.mobile}\nWhatsApp: ${lastPayload.whatsapp}${lastPayload.email ? `\nEmail: ${lastPayload.email}` : ''}\nQualification: ${lastPayload.qualification}\nCourse: ${lastPayload.course}\nStudy Mode: ${lastPayload.studyMode}${lastPayload.message ? `\nMessage: ${lastPayload.message}` : ''}`
+        buildAdmissionEnquiryWhatsAppMessage({
+          studentName: lastPayload.studentName.trim(),
+          mobile: lastPayload.mobile.trim(),
+          email: (lastPayload.email || '').trim(),
+          course: lastPayload.course.trim(),
+          qualification: lastPayload.qualification.trim(),
+          message: (lastPayload.message || '').trim(),
+        })
       )
     : getWhatsAppCourseUrl(selectedCourseValue, BRAND.whatsappNumber)
 
-  if (status === 'success' || status === 'partial') {
-    const isSuccessState = status === 'success' || Boolean(deliveryReport?.db.ok)
+  if (status === 'success') {
+    const continueUrl = submittedWhatsAppUrl || fallbackWhatsAppUrl
     return (
-      <div
-        className={`text-center py-8 px-4 rounded-2xl border ${
-          isSuccessState
-            ? 'bg-green-50/70 border-green-200'
-            : 'bg-amber-50/70 border-amber-200'
-        }`}
-      >
-        <div
-          className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${
-            isSuccessState ? 'bg-green-100' : 'bg-amber-100'
-          }`}
-        >
-          {isSuccessState ? (
-            <CheckCircle size={34} className="text-green-600" />
-          ) : (
-            <AlertTriangle size={34} className="text-amber-600" />
-          )}
+      <div className="text-center py-8 px-4 rounded-2xl border bg-green-50/70 border-green-200">
+        <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 bg-green-100">
+          <CheckCircle size={34} className="text-green-600" />
         </div>
         <h3 className="text-xl font-bold text-[#0B1736] mb-2 font-['Poppins']">
-          {status === 'success'
-            ? 'Enquiry Received'
-            : deliveryReport?.db.ok
-            ? 'Enquiry Saved Successfully'
-            : 'Email Notification Sent'}
+          Thank You! Your Enquiry Has Been Submitted Successfully.
         </h3>
-        <p className="text-gray-700 text-sm sm:text-base font-medium mb-5 max-w-md mx-auto">
-          {status === 'success'
-            ? 'Thank you for contacting Headway Institute! Our team will get in touch with you.'
-            : deliveryReport?.db.ok
-            ? 'Thank you! Your enquiry is safely recorded in our database. Email notification could not be delivered, so you can also reach us directly via WhatsApp or phone.'
-            : 'Your enquiry email was sent, though database storage did not complete.'}
+        <p className="text-gray-700 text-sm sm:text-base font-medium mb-6 max-w-md mx-auto">
+          Your details have been received. Our admission counsellor will contact you shortly.
         </p>
-
-        {deliveryReport && (
-          <div className="mb-6">
-            <DeliveryStatusCards report={deliveryReport} centered />
-          </div>
-        )}
 
         <div className="flex flex-wrap gap-3 justify-center">
           <a
-            href={getWhatsAppCourseUrl(submittedCourse || selectedCourseValue, BRAND.whatsappNumber)}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={continueUrl}
+            onClick={(e) => {
+              e.preventDefault()
+              openWhatsAppUrl(continueUrl)
+            }}
             className="btn bg-green-600 text-white hover:bg-green-700 text-sm"
           >
-            <MessageCircle size={16} /> Message on WhatsApp
+            <MessageCircle size={16} /> Continue to WhatsApp
           </a>
           <a
             href={`tel:${BRAND.phone}`}
@@ -268,7 +279,7 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
             type="button"
             onClick={() => {
               setStatus('idle')
-              setDeliveryReport(null)
+              setSubmittedWhatsAppUrl('')
             }}
             className="btn bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 text-sm"
           >
@@ -481,11 +492,10 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
         )}
       </div>
 
-      {/* Separate Database & Email Error Notice */}
+      {/* Submission Error Notice (no technical database/email statuses exposed) */}
       {status === 'error' && (
         <FormStatusNotice
           errorMsg={errorMsg}
-          deliveryReport={deliveryReport}
           brandPhone={BRAND.phone}
           whatsappUrl={fallbackWhatsAppUrl}
         />

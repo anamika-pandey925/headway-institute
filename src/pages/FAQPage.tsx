@@ -2,6 +2,7 @@ import { Helmet } from 'react-helmet-async'
 import FAQAccordion from '../components/ui/FAQAccordion'
 import CTASection from '../components/ui/CTASection'
 import { useBrand, type Brand } from '../hooks/useBrand'
+import { openWhatsApp } from '../lib/constants'
 
 function buildFaqSections(BRAND: Brand) {
   return [
@@ -116,8 +117,10 @@ export default function FAQPage() {
               </a>
               <a
                 href={BRAND.social.whatsapp}
-                target="_blank"
-                rel="noopener noreferrer"
+                onClick={(e) => {
+                  e.preventDefault()
+                  openWhatsApp(BRAND.whatsappNumber)
+                }}
                 className="btn bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm"
               >
                 WhatsApp Us

@@ -1,4 +1,5 @@
 import { Database, Mail, MessageCircle, Phone, XCircle } from 'lucide-react'
+import { openWhatsAppUrl } from '../../lib/constants'
 import type { DeliveryReport } from '../../lib/formSubmit'
 
 interface DeliveryStatusCardsProps {
@@ -75,8 +76,10 @@ export default function FormStatusNotice({
       <div className="flex flex-wrap gap-2 pl-6">
         <a
           href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          onClick={(e) => {
+            e.preventDefault()
+            openWhatsAppUrl(whatsappUrl)
+          }}
           className="inline-flex items-center gap-1.5 bg-green-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-green-700"
         >
           <MessageCircle size={14} /> Send via WhatsApp

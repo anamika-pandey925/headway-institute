@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { collection, query, orderBy, getDocs } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from '../../lib/firebase'
+import { buildWhatsAppUrl, openWhatsApp } from '../../lib/constants'
 import {
   Users,
   Mail,
@@ -349,9 +350,11 @@ export default function AdminDashboard() {
                         {statusMeta.label}
                       </span>
                       <a
-                        href={`https://wa.me/91${enq.whatsapp || enq.mobile}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={buildWhatsAppUrl(`91${enq.whatsapp || enq.mobile}`, '')}
+                        onClick={(e) => {
+                          e.preventDefault()
+                          openWhatsApp(`91${enq.whatsapp || enq.mobile}`, '')
+                        }}
                         className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 dark:hover:bg-green-950/50"
                         title="WhatsApp Student"
                       >

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 import { COURSE_CATEGORIES } from '../lib/courses'
-import { getWhatsAppCourseUrl } from '../lib/constants'
+import { getWhatsAppCourseUrl, openWhatsAppUrl } from '../lib/constants'
 import { useBrand } from '../hooks/useBrand'
 import { useCourses } from '../hooks/useCourses'
 import EnquiryForm from '../components/ui/EnquiryForm'
@@ -210,8 +210,10 @@ export default function CourseDetailPage() {
                   </a>
                   <a
                     href={waUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      openWhatsAppUrl(waUrl)
+                    }}
                     className="btn w-full justify-center text-sm bg-green-600 hover:bg-green-700 text-white rounded-xl"
                   >
                     <MessageCircle size={16} /> WhatsApp Enquiry

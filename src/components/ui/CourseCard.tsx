@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, MessageCircle, Send } from 'lucide-react'
 import type { Course } from '../../lib/types'
 import { COURSE_CATEGORIES } from '../../lib/courses'
-import { getWhatsAppCourseUrl } from '../../lib/constants'
+import { getWhatsAppCourseUrl, openWhatsAppUrl } from '../../lib/constants'
 import { useBrand } from '../../hooks/useBrand'
 
 interface CourseCardProps {
@@ -93,8 +93,10 @@ export default function CourseCard({ course, compact = false }: CourseCardProps)
           </Link>
           <a
             href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.preventDefault()
+              openWhatsAppUrl(waUrl)
+            }}
             className="inline-flex items-center justify-center bg-green-600 text-white p-2.5 rounded-xl hover:bg-green-700 transition-colors"
             title={`Enquire about ${course.name} on WhatsApp`}
             aria-label={`Enquire about ${course.name} on WhatsApp`}

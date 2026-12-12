@@ -25,7 +25,7 @@ export const BRAND = {
     facebook: 'https://www.facebook.com/share/1cuhRD5Ycs/',
     linkedin: 'https://www.linkedin.com/in/headway-institute-coaching-centre-335517449/',
     email: 'mailto:headywayinstitute@gmail.com',
-    whatsapp: 'https://wa.me/917056975173?text=Hello%20Headway%20Institute%2C%20I%20want%20information%20about%20your%20courses%20and%20admissions.',
+    whatsapp: 'https://api.whatsapp.com/send?phone=917056975173&text=Hello%20Headway%20Institute%2C%20I%20want%20information%20about%20your%20courses%20and%20admissions.',
   },
   mapSearchUrl: 'https://www.google.com/maps/place/Headway+institute+%26+coaching+centre/@28.6926476,76.9323142,17z/data=!3m1!4b1!4m6!3m5!1s0x390d09007f8f2b55:0x1901527013c1d915!8m2!3d28.6926476!4d76.9323142!16s%2Fg%2F11whs66ywk',
   mapEmbedUrl: 'https://www.google.com/maps?q=Headway+institute+%26+coaching+centre,+Bahadurgarh,+Haryana+124507&ll=28.6926476,76.9323142&z=16&output=embed',
@@ -40,12 +40,92 @@ export const COLORS = {
   light: '#F4F7FC',
 } as const
 
+export const DEFAULT_WHATSAPP_MESSAGE =
+  'Hello Headway Institute, I want information about your courses and admissions.'
+
+export function buildWhatsAppUrl(
+  phone: string = BRAND.whatsappNumber,
+  message: string = DEFAULT_WHATSAPP_MESSAGE
+): string {
+  const normalizedPhone = phone.replace(/\D/g, '')
+  const base = `https://api.whatsapp.com/send?phone=${normalizedPhone}`
+  return message ? `${base}&text=${encodeURIComponent(message)}` : base
+}
+
+export function buildWhatsAppAppUrl(
+  phone: string = BRAND.whatsappNumber,
+  message: string = DEFAULT_WHATSAPP_MESSAGE
+): string {
+  const normalizedPhone = phone.replace(/\D/g, '')
+  const base = `whatsapp://send?phone=${normalizedPhone}`
+  return message ? `${base}&text=${encodeURIComponent(message)}` : base
+}
+
+export function buildWhatsAppWebUrl(
+  phone: string = BRAND.whatsappNumber,
+  message: string = DEFAULT_WHATSAPP_MESSAGE
+): string {
+  const normalizedPhone = phone.replace(/\D/g, '')
+  const base = `https://web.whatsapp.com/send?phone=${normalizedPhone}`
+  return message ? `${base}&text=${encodeURIComponent(message)}` : base
+}
+
+function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Android|iPhone|iPad|iPod|IEMobile|Opera Mini/i.test(navigator.userAgent)
+}
+
+export function getBestWhatsAppUrl(
+  phone: string = BRAND.whatsappNumber,
+  message: string = DEFAULT_WHATSAPP_MESSAGE
+): string {
+  return isMobileDevice()
+    ? buildWhatsAppUrl(phone, message)
+    : buildWhatsAppWebUrl(phone, message)
+}
+
+function parseWhatsAppParamsFromUrl(url: string): { phone: string; message: string } | null {
+  try {
+    const parsed = new URL(url)
+    const phone = parsed.searchParams.get('phone')?.replace(/\D/g, '') || ''
+    if (!phone) return null
+    const message = parsed.searchParams.get('text') ?? ''
+    return { phone, message }
+  } catch {
+    return null
+  }
+}
+
+export function openWhatsApp(
+  phone: string = BRAND.whatsappNumber,
+  message: string = DEFAULT_WHATSAPP_MESSAGE
+): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  // Desktop opens WhatsApp Web directly; mobile uses the official HTTPS Click to Chat link.
+  // Avoids `Failed to launch 'whatsapp:'` when no OS handler is registered and avoids about:blank.
+  window.location.href = getBestWhatsAppUrl(phone, message)
+}
+
+export function openWhatsAppUrl(url: string): void {
+  const params = parseWhatsAppParamsFromUrl(url)
+  if (params) {
+    openWhatsApp(params.phone, params.message)
+    return
+  }
+  if (typeof window !== 'undefined') {
+    window.location.href = url
+  }
+}
+
 export function getWhatsAppCourseUrl(
   courseName?: string,
   whatsappNumber: string = BRAND.whatsappNumber
 ): string {
   const text = courseName
     ? `Hello Headway Institute, I want information about ${courseName} and admissions.`
-    : 'Hello Headway Institute, I want information about your courses and admissions.'
-  return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(text)}`
+    : DEFAULT_WHATSAPP_MESSAGE
+  return buildWhatsAppUrl(whatsappNumber, text)
 }
