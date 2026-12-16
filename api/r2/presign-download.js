@@ -1,15 +1,14 @@
-import { GetObjectCommand } from '@aws-sdk/client-s3'
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import {
   enforceRateLimit,
-  getAdminFirestore,
-  getAuthorizedStudentRecord,
+  getFirestoreDocument,
   getR2Config,
   handlePreflight,
   isAuthorizedAdminUser,
   isSafeObjectKey,
   verifyBearerUser,
 } from '../_lib/authAndR2.js'
+import { GetObjectCommand } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 const DOWNLOAD_URL_TTL_SECONDS = 180
 
@@ -39,13 +38,11 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'materialId is required.' })
     }
 
-    const db = getAdminFirestore()
-    const matSnap = await db.collection('study_materials').doc(materialId).get()
-    if (!matSnap.exists) {
+    const material = await getFirestoreDocument('study_materials', materialId)
+    if (!material) {
       return res.status(404).json({ error: 'Study material not found.' })
     }
 
-    const material = matSnap.data() || {}
     if (!isAdmin && material.published !== true) {
       return res.status(403).json({ error: 'This study material is not currently published.' })
     }
@@ -69,10 +66,11 @@ export default async function handler(req, res) {
     }
 
     const { client, privateBucket } = getR2Config()
-    const safeTitle = String(material.title || 'study-notes')
-      .replace(/[^a-zA-Z0-9._ -]/g, '')
-      .trim()
-      .slice(0, 60) || 'study-notes'
+    const safeTitle =
+      String(material.title || 'study-notes')
+        .replace(/[^a-zA-Z0-9._ -]/g, '')
+        .trim()
+        .slice(0, 60) || 'study-notes'
 
     const command = new GetObjectCommand({
       Bucket: privateBucket,

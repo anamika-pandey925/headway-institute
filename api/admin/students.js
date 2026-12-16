@@ -1,15 +1,39 @@
-import { getAuth } from 'firebase-admin/auth'
-import { FieldValue } from 'firebase-admin/firestore'
 import {
   enforceRateLimit,
-  getAdminFirestore,
+  getGoogleAdminAccessToken,
   handlePreflight,
   isAuthorizedAdminUser,
+  setFirestoreDocument,
   verifyBearerUser,
 } from '../_lib/authAndR2.js'
 
 function isValidEmail(email) {
   return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+}
+
+async function identityToolkitCall(endpoint, body) {
+  const { accessToken, projectId } = await getGoogleAdminAccessToken()
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/${endpoint}`
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const msg = data?.error?.message || `Identity Toolkit error (${res.status})`
+    const err = new Error(msg)
+    err.statusCode = res.status >= 400 && res.status < 500 ? res.status : 500
+    throw err
+  }
+  return data
 }
 
 export default async function handler(req, res) {
@@ -28,8 +52,6 @@ export default async function handler(req, res) {
 
     const body = req.body && typeof req.body === 'object' ? req.body : {}
     const action = typeof body.action === 'string' ? body.action : 'create'
-    const db = getAdminFirestore()
-    const adminAuth = getAuth()
 
     if (action === 'create') {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
@@ -50,42 +72,39 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Initial password must be between 6 and 128 characters.' })
       }
 
-      let userRecord
-      try {
-        userRecord = await adminAuth.getUserByEmail(email)
+      const lookup = await identityToolkitCall('accounts:lookup', { email: [email] })
+      if (Array.isArray(lookup.users) && lookup.users.length > 0) {
         return res.status(409).json({
           error: 'An account with this email already exists in Firebase Authentication.',
         })
-      } catch (lookupErr) {
-        if (lookupErr?.code !== 'auth/user-not-found') {
-          throw lookupErr
-        }
       }
 
-      userRecord = await adminAuth.createUser({
+      const created = await identityToolkitCall('accounts', {
         email,
         password,
         displayName: name,
         disabled: false,
       })
 
+      const uid = created.localId
+      const now = new Date()
       const studentDoc = {
-        uid: userRecord.uid,
+        uid,
         name,
         email,
         phone,
         enrolledCourses,
         active: true,
         createdBy: decoded.email || decoded.uid,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
+        createdAt: now,
+        updatedAt: now,
       }
 
-      await db.collection('students').doc(userRecord.uid).set(studentDoc)
+      await setFirestoreDocument('students', uid, studentDoc, false)
 
       return res.status(201).json({
         student: {
-          uid: userRecord.uid,
+          uid,
           name,
           email,
           phone,
@@ -100,13 +119,15 @@ export default async function handler(req, res) {
       const active = Boolean(body.active)
       if (!uid) return res.status(400).json({ error: 'uid is required.' })
 
-      await adminAuth.updateUser(uid, { disabled: !active })
-      await db.collection('students').doc(uid).set(
-        {
-          active,
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
+      await identityToolkitCall('accounts:update', {
+        localId: uid,
+        disableUser: !active,
+      })
+      await setFirestoreDocument(
+        'students',
+        uid,
+        { active, updatedAt: new Date() },
+        true
       )
       return res.status(200).json({ uid, active })
     }
@@ -121,15 +142,16 @@ export default async function handler(req, res) {
       if (!uid || name.length < 2) {
         return res.status(400).json({ error: 'Valid uid and name are required.' })
       }
-      await adminAuth.updateUser(uid, { displayName: name })
-      await db.collection('students').doc(uid).set(
-        {
-          name,
-          phone,
-          enrolledCourses,
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
+
+      await identityToolkitCall('accounts:update', {
+        localId: uid,
+        displayName: name,
+      })
+      await setFirestoreDocument(
+        'students',
+        uid,
+        { name, phone, enrolledCourses, updatedAt: new Date() },
+        true
       )
       return res.status(200).json({ uid, name, phone, enrolledCourses })
     }
