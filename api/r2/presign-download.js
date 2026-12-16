@@ -1,5 +1,6 @@
 import {
   enforceRateLimit,
+  getAuthorizedStudentRecord,
   getFirestoreDocument,
   getR2Config,
   handlePreflight,

@@ -100,7 +100,14 @@ export default async function handler(req, res) {
         updatedAt: now,
       }
 
-      await setFirestoreDocument('students', uid, studentDoc, false)
+      try {
+        await setFirestoreDocument('students', uid, studentDoc, false)
+      } catch (firestoreErr) {
+        await identityToolkitCall('accounts:delete', { localId: uid }).catch((rollbackErr) =>
+          console.error('[admin/students] Auth rollback failed:', rollbackErr)
+        )
+        throw firestoreErr
+      }
 
       return res.status(201).json({
         student: {
@@ -123,12 +130,22 @@ export default async function handler(req, res) {
         localId: uid,
         disableUser: !active,
       })
-      await setFirestoreDocument(
-        'students',
-        uid,
-        { active, updatedAt: new Date() },
-        true
-      )
+      try {
+        await setFirestoreDocument(
+          'students',
+          uid,
+          { active, updatedAt: new Date() },
+          true
+        )
+      } catch (firestoreErr) {
+        await identityToolkitCall('accounts:update', {
+          localId: uid,
+          disableUser: active,
+        }).catch((rollbackErr) =>
+          console.error('[admin/students] Toggle rollback failed:', rollbackErr)
+        )
+        throw firestoreErr
+      }
       return res.status(200).json({ uid, active })
     }
 
