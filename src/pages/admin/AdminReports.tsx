@@ -1,7 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
-import { collection, getDocs, query, orderBy } from 'firebase/firestore'
+import { collection, getDocs, orderBy, query } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from '../../lib/firebase'
-import { Download, AlertCircle, BarChart3, TrendingUp, Users, CheckCircle2 } from 'lucide-react'
+import { isAuthorizedAdmin } from '../../lib/adminAuth'
+import { exportFirestoreBackup } from '../../lib/firestoreBackup'
+import { useAuth } from '../../contexts/AuthContext'
+import { Download, Database, AlertCircle, BarChart3, TrendingUp, Users, CheckCircle2 } from 'lucide-react'
 import type { Enquiry, ContactMessage } from '../../lib/types'
 import {
   ENQUIRY_STATUS_OPTIONS,
@@ -13,9 +16,11 @@ import {
 } from '../../lib/adminHelpers'
 
 export default function AdminReports() {
+  const { user, isAdmin } = useAuth()
   const [enquiries, setEnquiries] = useState<Enquiry[]>([])
   const [contacts, setContacts] = useState<ContactMessage[]>([])
   const [loading, setLoading] = useState(true)
+  const [exportingBackup, setExportingBackup] = useState(false)
   const [error, setError] = useState('')
   const [granularity, setGranularity] = useState<'daily' | 'weekly' | 'monthly'>('monthly')
   const [referenceDate] = useState(() => new Date())
@@ -199,6 +204,40 @@ export default function AdminReports() {
     )
   }
 
+  const exportFullJsonBackup = async () => {
+    if (!isFirebaseConfigured || exportingBackup) return
+    setExportingBackup(true)
+    setError('')
+    try {
+      const authorized = Boolean(user && isAdmin && (await isAuthorizedAdmin(user)))
+      const payload = await exportFirestoreBackup({
+        firestoreDb: db,
+        user,
+        isAdmin: authorized,
+      })
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      })
+      const url = URL.createObjectURL(blob)
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `headway-firestore-backup-${stamp}.json`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) {
+      console.error('Full JSON backup export error:', err)
+      setError('Unable to export the Firestore JSON backup right now. Please verify your admin permissions and try again.')
+    } finally {
+      setExportingBackup(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -211,6 +250,14 @@ export default function AdminReports() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={exportFullJsonBackup}
+            disabled={loading || exportingBackup || !isFirebaseConfigured}
+            className="btn bg-emerald-600 text-white hover:bg-emerald-700 text-xs py-2 px-3.5 disabled:opacity-50"
+          >
+            <Database size={14} /> {exportingBackup ? 'Exporting Backup...' : 'Export Full JSON Backup'}
+          </button>
           <button
             type="button"
             onClick={exportSummaryCsv}

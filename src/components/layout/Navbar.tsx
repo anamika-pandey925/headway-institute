@@ -16,6 +16,7 @@ const NAV_LINKS = [
   },
   { label: 'Admissions', path: '/admissions' },
   { label: 'Gallery', path: '/gallery' },
+  { label: 'Student Portal', path: '/student/login' },
   { label: 'Contact', path: '/contact' },
 ]
 

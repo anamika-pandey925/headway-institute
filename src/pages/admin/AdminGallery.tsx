@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore'
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { db, storage, isFirebaseConfigured } from '../../lib/firebase'
+import { db, isFirebaseConfigured } from '../../lib/firebase'
+import { deleteR2Object, uploadFileToR2 } from '../../lib/r2Client'
 import { ACTUAL_GALLERY_IMAGES } from '../../lib/gallery'
 import { Plus, Trash2, Edit2, X, Upload, Loader } from 'lucide-react'
 import type { GalleryImage } from '../../lib/types'
@@ -114,12 +114,30 @@ export default function AdminGallery() {
     }
 
     setUploading(true)
+    let uploadedR2Key: string | undefined
     try {
       let finalUrl = url.trim()
+      let storageProvider: 'r2' | 'external' = 'external'
+
       if (file) {
-        const storageRef = ref(storage, `gallery/${Date.now()}-${file.name}`)
-        await uploadBytes(storageRef, file)
-        finalUrl = await getDownloadURL(storageRef)
+        const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
+        if (!allowedTypes.has(file.type)) {
+          showToast('Only JPEG, PNG, and WebP image files are allowed.')
+          setUploading(false)
+          return
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          showToast('Image file must be 5 MB or smaller.')
+          setUploading(false)
+          return
+        }
+        const uploaded = await uploadFileToR2({ file, scope: 'gallery' })
+        if (!uploaded.publicUrl) {
+          throw new Error('Server did not return a public URL for the uploaded image.')
+        }
+        finalUrl = uploaded.publicUrl
+        uploadedR2Key = uploaded.objectKey
+        storageProvider = 'r2'
       }
 
       const newImg: GalleryImage = {
@@ -127,8 +145,21 @@ export default function AdminGallery() {
         url: finalUrl,
         caption: caption.trim(),
         category,
+        storageProvider,
+        ...(uploadedR2Key ? { r2Key: uploadedR2Key } : {}),
       }
-      await setDoc(doc(db, 'gallery', newImg.id!), newImg)
+
+      try {
+        await setDoc(doc(db, 'gallery', newImg.id!), newImg)
+      } catch (firestoreErr) {
+        if (uploadedR2Key) {
+          await deleteR2Object(uploadedR2Key, 'public').catch((cleanupErr) =>
+            console.error('Orphan R2 cleanup failed:', cleanupErr)
+          )
+        }
+        throw firestoreErr
+      }
+
       setUploadedImages((prev) => [newImg, ...prev])
       setUrl('')
       setFile(null)
@@ -137,21 +168,26 @@ export default function AdminGallery() {
       showToast('Photo uploaded to gallery.', 'success')
     } catch (err) {
       console.error('Upload error:', err)
-      showToast('Could not upload photo. Check Firebase Storage and Firestore permissions.')
+      const msg = err instanceof Error ? err.message : 'Could not upload photo.'
+      showToast(msg)
     } finally {
       setUploading(false)
     }
   }
 
-  const handleDelete = async (id?: string) => {
-    if (!id || !window.confirm('Delete this uploaded photo from Firestore?')) return
+  const handleDelete = async (img: GalleryImage) => {
+    if (!img.id || !window.confirm('Delete this uploaded photo from Gallery and storage?')) return
     try {
-      await deleteDoc(doc(db, 'gallery', id))
-      setUploadedImages((prev) => prev.filter((img) => img.id !== id))
+      if (img.r2Key) {
+        await deleteR2Object(img.r2Key, 'public')
+      }
+      await deleteDoc(doc(db, 'gallery', img.id))
+      setUploadedImages((prev) => prev.filter((item) => item.id !== img.id))
       showToast('Photo deleted.', 'success')
     } catch (err) {
       console.error('Delete error:', err)
-      showToast('Could not delete photo.')
+      const msg = err instanceof Error ? err.message : 'Could not delete photo.'
+      showToast(msg)
     }
   }
 
@@ -168,7 +204,7 @@ export default function AdminGallery() {
             Gallery Management
           </h2>
           <p className="text-gray-500 dark:text-slate-400 text-sm mt-0.5">
-            Upload new institute photos to Firebase Storage, edit titles, and organize categories.
+            Upload new institute photos to Cloudflare R2, edit titles, and organize categories.
           </p>
         </div>
         <button
@@ -241,7 +277,7 @@ export default function AdminGallery() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(img.id)}
+                      onClick={() => handleDelete(img)}
                       className="p-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700 shadow-sm"
                       title="Delete Photo"
                     >
@@ -301,16 +337,16 @@ export default function AdminGallery() {
                 <>
                   <div>
                     <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">
-                      Upload Image File (Firebase Storage)
+                      Upload Image File (Cloudflare R2, max 5 MB)
                     </label>
                     <label className="flex items-center justify-center gap-2 border-2 border-dashed border-gray-300 dark:border-slate-700 rounded-xl p-4 cursor-pointer hover:border-[#1E4FD6] transition-colors">
                       <Upload size={16} className="text-[#1E4FD6]" />
                       <span className="text-gray-600 dark:text-slate-300 truncate">
-                        {file ? file.name : 'Choose image file...'}
+                        {file ? file.name : 'Choose JPEG, PNG, or WebP image...'}
                       </span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         className="hidden"
                         onChange={(e) => setFile(e.target.files?.[0] || null)}
                       />

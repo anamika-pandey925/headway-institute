@@ -32,6 +32,13 @@ const AdminTestimonials = lazy(() => import('./pages/admin/AdminTestimonials'))
 const AdminNotices = lazy(() => import('./pages/admin/AdminNotices'))
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
+const AdminStudents = lazy(() => import('./pages/admin/AdminStudents'))
+const AdminStudyMaterials = lazy(() => import('./pages/admin/AdminStudyMaterials'))
+
+// Student portal routes
+const StudentProtectedRoute = lazy(() => import('./components/student/StudentProtectedRoute'))
+const StudentLoginPage = lazy(() => import('./pages/student/StudentLoginPage'))
+const StudentDashboardPage = lazy(() => import('./pages/student/StudentDashboardPage'))
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -70,6 +77,14 @@ export default function App() {
             <Route path="privacy-policy" element={<PrivacyPolicyPage />} />
           </Route>
 
+          {/* Student Portal Routes */}
+          <Route path="/student/login" element={<StudentLoginPage />} />
+          <Route path="/student" element={<StudentProtectedRoute />}>
+            <Route index element={<Navigate to="/student/dashboard" replace />} />
+            <Route path="dashboard" element={<StudentDashboardPage />} />
+            <Route path="*" element={<Navigate to="/student/dashboard" replace />} />
+          </Route>
+
           {/* Admin Login */}
           <Route path="/admin/login" element={<AdminLoginPage />} />
 
@@ -84,6 +99,8 @@ export default function App() {
               <Route path="contacts" element={<Navigate to="/admin/messages" replace />} />
               <Route path="courses" element={<AdminCourses />} />
               <Route path="gallery" element={<AdminGallery />} />
+              <Route path="study-materials" element={<AdminStudyMaterials />} />
+              <Route path="students" element={<AdminStudents />} />
               <Route path="testimonials" element={<AdminTestimonials />} />
               <Route path="notices" element={<AdminNotices />} />
               <Route path="reports" element={<AdminReports />} />

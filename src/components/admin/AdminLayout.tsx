@@ -17,6 +17,8 @@ import {
   X,
   Sun,
   Moon,
+  FileText,
+  GraduationCap,
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
 
@@ -26,6 +28,8 @@ const NAV_ITEMS = [
   { label: 'Contact Messages', to: '/admin/messages', icon: Mail },
   { label: 'Course Management', to: '/admin/courses', icon: BookOpen },
   { label: 'Gallery Management', to: '/admin/gallery', icon: Image },
+  { label: 'Study Notes & Videos', to: '/admin/study-materials', icon: FileText },
+  { label: 'Student Accounts', to: '/admin/students', icon: GraduationCap },
   { label: 'Testimonials', to: '/admin/testimonials', icon: MessageSquareQuote },
   { label: 'Notices & Alerts', to: '/admin/notices', icon: Bell },
   { label: 'Reports & Analytics', to: '/admin/reports', icon: BarChart3 },

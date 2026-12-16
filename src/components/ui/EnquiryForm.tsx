@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { db, isFirebaseConfigured, withFirestoreTimeout } from '../../lib/firebase'
-import { COURSE_CATEGORIES } from '../../lib/courses'
+import { COURSE_CATEGORIES, PROGRAM_GROUPS, getCourseProgramGroup } from '../../lib/courses'
+import type { EnquiryCategoryGroup } from '../../lib/types'
 import { CheckCircle, Loader, MessageCircle, Phone, ShieldCheck } from 'lucide-react'
 import {
   getBestWhatsAppUrl,
@@ -56,6 +57,7 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
   const BRAND = useBrand()
   const { publishedCourses } = useCourses()
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
+  const [enquiryCategory, setEnquiryCategory] = useState<EnquiryCategoryGroup | 'All'>('All')
   const [errorMsg, setErrorMsg] = useState('')
   const [submittedWhatsAppUrl, setSubmittedWhatsAppUrl] = useState('')
   const [lastPayload, setLastPayload] = useState<FormData | null>(null)
@@ -401,6 +403,32 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
         </div>
       </div>
 
+      {/* Enquiry Category & Course & Preferred Study Mode */}
+      <div>
+        <label htmlFor="enquiryCategory" className="block text-sm font-semibold text-gray-700 mb-1.5">
+          Enquiry Category
+        </label>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {(['All', ...PROGRAM_GROUPS.map((g) => g.id)] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                setEnquiryCategory(cat)
+                setValue('course', '')
+              }}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                enquiryCategory === cat
+                  ? 'bg-[#0B1736] text-white border-[#0B1736]'
+                  : 'bg-white text-gray-700 border-gray-200 hover:border-[#1E4FD6]'
+              }`}
+            >
+              {cat === 'All' ? 'All Categories' : cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Course & Preferred Study Mode */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
@@ -414,7 +442,11 @@ export default function EnquiryForm({ preselectedCourse }: EnquiryFormProps) {
           >
             <option value="">Select a course</option>
             {COURSE_CATEGORIES.map((cat) => {
-              const catCourses = publishedCourses.filter((c) => c.category === cat.id)
+              const catCourses = publishedCourses.filter(
+                (c) =>
+                  c.category === cat.id &&
+                  (enquiryCategory === 'All' || getCourseProgramGroup(c) === enquiryCategory)
+              )
               if (catCourses.length === 0) return null
               return (
                 <optgroup key={cat.id} label={cat.name}>

@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from './firebase'
+import type { StudentProfile } from './types'
 
 /**
  * Parses the explicit admin email allowlist from VITE_ADMIN_EMAILS.
@@ -61,4 +62,27 @@ export async function isAuthorizedAdmin(user: User | null): Promise<boolean> {
   }
 
   return false
+}
+
+/**
+ * Verifies whether a signed-in Firebase user is an active student in Firestore `students/{uid}`.
+ */
+export async function getActiveStudentProfile(user: User | null): Promise<StudentProfile | null> {
+  if (!user || !isFirebaseConfigured) return null
+  try {
+    const snap = await getDoc(doc(db, 'students', user.uid))
+    if (!snap.exists()) return null
+    const data = snap.data() as Partial<StudentProfile>
+    if (data.active !== true) return null
+    return {
+      uid: user.uid,
+      name: data.name || user.displayName || 'Student',
+      email: data.email || user.email || '',
+      phone: data.phone || '',
+      enrolledCourses: Array.isArray(data.enrolledCourses) ? data.enrolledCourses : [],
+      active: true,
+    }
+  } catch {
+    return null
+  }
 }

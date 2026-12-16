@@ -4,14 +4,15 @@ import { Search, Filter, X, Info } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 import { motion } from 'framer-motion'
 import CourseCard from '../components/ui/CourseCard'
-import { COURSE_CATEGORIES } from '../lib/courses'
+import { COURSE_CATEGORIES, PROGRAM_GROUPS, getCourseProgramGroup } from '../lib/courses'
 import { useCourses } from '../hooks/useCourses'
-import type { CourseCategory } from '../lib/types'
+import type { CourseCategory, EnquiryCategoryGroup } from '../lib/types'
 
 export default function CoursesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { publishedCourses } = useCourses()
   const [search, setSearch] = useState('')
+  const [activeGroup, setActiveGroup] = useState<EnquiryCategoryGroup | 'all'>('all')
 
   const urlCat = searchParams.get('category') as CourseCategory | null
   const activeCategory: CourseCategory | 'all' =
@@ -26,6 +27,7 @@ export default function CoursesPage() {
   }
 
   const filtered = publishedCourses.filter((c) => {
+    const matchGroup = activeGroup === 'all' || getCourseProgramGroup(c) === activeGroup
     const matchCat = activeCategory === 'all' || c.category === activeCategory
     const q = search.trim().toLowerCase()
     const matchSearch =
@@ -33,7 +35,7 @@ export default function CoursesPage() {
       c.name.toLowerCase().includes(q) ||
       c.shortDesc.toLowerCase().includes(q) ||
       (c.subjects && c.subjects.some((s) => s.toLowerCase().includes(q)))
-    return matchCat && matchSearch
+    return matchGroup && matchCat && matchSearch
   })
 
   return (
@@ -84,7 +86,45 @@ export default function CoursesPage() {
 
       {/* Category Filter Bar */}
       <section className="bg-white border-b border-gray-200 sticky top-16 md:top-20 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 space-y-2.5">
+          {/* 3 Main Program Groups */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mr-1">
+              Program Track:
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveGroup('all')
+                handleCategoryChange('all')
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                activeGroup === 'all'
+                  ? 'bg-[#0B1736] text-white'
+                  : 'bg-slate-100 text-gray-700 hover:bg-slate-200'
+              }`}
+            >
+              All Tracks
+            </button>
+            {PROGRAM_GROUPS.map((grp) => (
+              <button
+                type="button"
+                key={grp.id}
+                onClick={() => {
+                  setActiveGroup(grp.id)
+                  handleCategoryChange('all')
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  activeGroup === grp.id
+                    ? 'bg-[#1E4FD6] text-white'
+                    : 'bg-slate-100 text-gray-700 hover:bg-slate-200'
+                }`}
+              >
+                {grp.label}
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <div className="flex items-center gap-1.5 text-gray-500 flex-shrink-0 mr-1">
               <Filter size={15} />

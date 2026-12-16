@@ -7,14 +7,18 @@ import {
   type User,
 } from 'firebase/auth'
 import { auth } from '../lib/firebase'
-import { isAuthorizedAdmin } from '../lib/adminAuth'
+import { getActiveStudentProfile, isAuthorizedAdmin } from '../lib/adminAuth'
+import type { StudentProfile } from '../lib/types'
 
 interface AuthContextType {
   user: User | null
   isAdmin: boolean
+  isStudent: boolean
+  studentProfile: StudentProfile | null
   authError: string
   loading: boolean
   login: (email: string, password: string) => Promise<void>
+  studentLogin: (email: string, password: string) => Promise<void>
   resetPassword: (email: string) => Promise<void>
   logout: () => Promise<void>
   clearAuthError: () => void
@@ -25,6 +29,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [isStudent, setIsStudent] = useState(false)
+  const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null)
   const [authError, setAuthError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -36,23 +42,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!currentUser) {
         setUser(null)
         setIsAdmin(false)
+        setIsStudent(false)
+        setStudentProfile(null)
         setLoading(false)
         return
       }
 
       setLoading(true)
-      const authorized = await isAuthorizedAdmin(currentUser)
+      const authorizedAdmin = await isAuthorizedAdmin(currentUser)
       if (!active) return
 
-      if (authorized) {
+      if (authorizedAdmin) {
         setUser(currentUser)
         setIsAdmin(true)
+        setIsStudent(false)
+        setStudentProfile(null)
+        setAuthError('')
+        setLoading(false)
+        return
+      }
+
+      const student = await getActiveStudentProfile(currentUser)
+      if (!active) return
+
+      if (student) {
+        setUser(currentUser)
+        setIsAdmin(false)
+        setIsStudent(true)
+        setStudentProfile(student)
         setAuthError('')
       } else {
         setUser(null)
         setIsAdmin(false)
+        setIsStudent(false)
+        setStudentProfile(null)
         setAuthError(
-          `Access denied: ${currentUser.email || 'This account'} is not explicitly authorized as an administrator.`
+          `Access denied: ${currentUser.email || 'This account'} is not an active administrator or enrolled student.`
         )
         await signOut(auth).catch(() => {})
       }
@@ -73,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signOut(auth).catch(() => {})
       setUser(null)
       setIsAdmin(false)
+      setIsStudent(false)
+      setStudentProfile(null)
       const unauthorizedError = new Error(
         `Access denied: ${credential.user.email || 'This account'} is not explicitly authorized to access the Admin Portal.`
       ) as Error & { code?: string }
@@ -81,6 +108,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setUser(credential.user)
     setIsAdmin(true)
+    setIsStudent(false)
+    setStudentProfile(null)
+  }
+
+  const studentLogin = async (email: string, password: string) => {
+    setAuthError('')
+    const credential = await signInWithEmailAndPassword(auth, email, password)
+    const [authorizedAdmin, student] = await Promise.all([
+      isAuthorizedAdmin(credential.user),
+      getActiveStudentProfile(credential.user),
+    ])
+
+    if (student) {
+      setUser(credential.user)
+      setIsAdmin(authorizedAdmin)
+      setIsStudent(true)
+      setStudentProfile(student)
+      return
+    }
+
+    if (authorizedAdmin) {
+      setUser(credential.user)
+      setIsAdmin(true)
+      setIsStudent(false)
+      setStudentProfile(null)
+      return
+    }
+
+    await signOut(auth).catch(() => {})
+    setUser(null)
+    setIsAdmin(false)
+    setIsStudent(false)
+    setStudentProfile(null)
+    const err = new Error(
+      `Access denied: ${credential.user.email || 'This account'} is not an active student account. Contact Headway Institute to activate your portal access.`
+    ) as Error & { code?: string }
+    err.code = 'auth/unauthorized-student'
+    throw err
   }
 
   const resetPassword = async (email: string) => {
@@ -90,6 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     setAuthError('')
     setIsAdmin(false)
+    setIsStudent(false)
+    setStudentProfile(null)
     setUser(null)
     await signOut(auth)
   }
@@ -98,7 +165,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isAdmin, authError, loading, login, resetPassword, logout, clearAuthError }}
+      value={{
+        user,
+        isAdmin,
+        isStudent,
+        studentProfile,
+        authError,
+        loading,
+        login,
+        studentLogin,
+        resetPassword,
+        logout,
+        clearAuthError,
+      }}
     >
       {children}
     </AuthContext.Provider>

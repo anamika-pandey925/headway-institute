@@ -9,8 +9,11 @@ export type CourseCategory =
   | 'post-graduation'
   | 'education'
   | 'polytechnic'
+  | 'computer-courses'
 
 export type ProgramType = 'coaching' | 'guidance'
+
+export type EnquiryCategoryGroup = 'Admissions' | 'Computer Courses' | 'Coaching Centre'
 
 export interface Course {
   id: string
@@ -85,6 +88,39 @@ export interface GalleryImage {
   url: string
   caption: string
   category: 'classroom' | 'students' | 'campus' | 'counselling' | 'brochures' | 'institute'
+  r2Key?: string
+  storageProvider?: 'r2' | 'external'
+}
+
+export interface StudentProfile {
+  uid: string
+  name: string
+  email: string
+  phone?: string
+  enrolledCourses: string[]
+  active: boolean
+  createdBy?: string
+  createdAt?: Date | string | unknown
+  updatedAt?: Date | string | unknown
+}
+
+export type StudyMaterialType = 'pdf' | 'youtube'
+
+export interface StudyMaterial {
+  id?: string
+  title: string
+  description: string
+  courseId: string
+  courseName?: string
+  type: StudyMaterialType
+  r2Key?: string
+  fileName?: string
+  fileSizeBytes?: number
+  youtubeUrl?: string
+  youtubeVideoId?: string
+  published: boolean
+  createdAt?: Date | string | unknown
+  updatedAt?: Date | string | unknown
 }
 
 export interface Notice {

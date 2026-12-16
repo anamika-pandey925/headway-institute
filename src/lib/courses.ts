@@ -1,4 +1,30 @@
-import type { Course, CourseCategory } from './types'
+import type { Course, CourseCategory, EnquiryCategoryGroup } from './types'
+
+export const PROGRAM_GROUPS: { id: EnquiryCategoryGroup; label: string; description: string }[] = [
+  {
+    id: 'Admissions',
+    label: 'Admissions',
+    description: 'Higher education, pharmacy, paramedical, engineering, management, education & polytechnic admission guidance.',
+  },
+  {
+    id: 'Computer Courses',
+    label: 'Computer Courses',
+    description: 'Practical computer literacy, MS Office, Tally Prime with GST, CCC & IT skills.',
+  },
+  {
+    id: 'Coaching Centre',
+    label: 'Coaching Centre',
+    description: 'Classroom coaching for Classes 6th–12th (Science, Commerce, Arts) & NIOS support.',
+  },
+]
+
+export function getCourseProgramGroup(course: Pick<Course, 'category' | 'programType'>): EnquiryCategoryGroup {
+  if (course.category === 'computer-courses') return 'Computer Courses'
+  if (course.category === 'school' || course.category === 'senior-secondary' || course.category === 'nios') {
+    return 'Coaching Centre'
+  }
+  return course.programType === 'coaching' ? 'Coaching Centre' : 'Admissions'
+}
 
 export interface CategoryMeta {
   id: CourseCategory
@@ -100,6 +126,15 @@ export const COURSE_CATEGORIES: CategoryMeta[] = [
     icon: '🛠️',
     programType: 'guidance',
     accent: 'from-sky-600 to-blue-700',
+  },
+  {
+    id: 'computer-courses',
+    name: 'Computer Courses',
+    shortName: 'Computer Courses',
+    description: 'Practical computer training: Basic Computer, MS Office, Tally Prime with GST, and CCC.',
+    icon: '💻',
+    programType: 'coaching',
+    accent: 'from-indigo-600 to-sky-700',
   },
 ]
 
@@ -588,5 +623,68 @@ export const COURSES: Course[] = [
     ],
     guidanceNote: GUIDANCE_NOTE,
     popular: true,
+  },
+
+  // K. Computer Courses
+  {
+    id: 'computer-basic-ms-office',
+    slug: 'basic-computer-and-ms-office',
+    name: 'Basic Computer & MS Office',
+    category: 'computer-courses',
+    programType: 'coaching',
+    duration: '3 Months',
+    eligibility: 'Students & Beginners',
+    shortDesc: 'Hands-on training in Computer Fundamentals, Windows, MS Word, Excel, PowerPoint & Internet.',
+    description:
+      'Practical lab-based computer training at Headway Institute covering computer fundamentals, typing, MS Word, MS Excel formulas, MS PowerPoint presentations, email, and online utilities.',
+    image: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=800&q=80',
+    subjects: ['Computer Fundamentals', 'MS Word', 'MS Excel', 'MS PowerPoint', 'Internet & Email'],
+    highlights: [
+      'Individual computer workstation practice',
+      'Beginner-friendly step-by-step instruction',
+      'Practical assignments and assessments',
+    ],
+    guidanceNote: COACHING_NOTE,
+    popular: true,
+  },
+  {
+    id: 'computer-tally-prime-gst',
+    slug: 'tally-prime-with-gst',
+    name: 'Tally Prime with GST',
+    category: 'computer-courses',
+    programType: 'coaching',
+    duration: '3 Months',
+    eligibility: 'Class 12th / Commerce / Graduates',
+    shortDesc: 'Job-oriented computerized accounting, inventory, voucher entry, and GST billing in Tally Prime.',
+    description:
+      'Comprehensive practical training in Tally Prime covering company creation, ledger & voucher management, inventory control, GST returns, TDS basics, and financial reporting.',
+    image: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=800&q=80',
+    subjects: ['Accounting Basics', 'Tally Prime Ledgers & Vouchers', 'Inventory & Billing', 'GST & Tax Reports'],
+    highlights: [
+      'Practical accounting workflows',
+      'GST invoicing and return preparation',
+      'Ideal for commerce students and job seekers',
+    ],
+    guidanceNote: COACHING_NOTE,
+  },
+  {
+    id: 'computer-ccc-olevel',
+    slug: 'ccc-and-digital-literacy',
+    name: 'CCC (Course on Computer Concepts)',
+    category: 'computer-courses',
+    programType: 'coaching',
+    duration: '3 Months',
+    eligibility: '10th / 12th / Govt. Job Aspirants',
+    shortDesc: 'Structured preparation for NIELIT CCC certification and government exam computer proficiency.',
+    description:
+      'Focused classroom and lab coaching aligned with the NIELIT CCC syllabus, including LibreOffice/MS Office, digital financial tools, networking basics, and mock test practice.',
+    image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&q=80',
+    subjects: ['IT Fundamentals', 'Word & Spreadsheet', 'Digital Financial Services', 'Cyber Hygiene & Mock Tests'],
+    highlights: [
+      'Aligned with NIELIT CCC exam pattern',
+      'Regular MCQ & practical mock tests',
+      'Suitable for competitive & govt. exam aspirants',
+    ],
+    guidanceNote: COACHING_NOTE,
   },
 ]
