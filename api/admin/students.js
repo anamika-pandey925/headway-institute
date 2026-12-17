@@ -12,6 +12,37 @@ function isValidEmail(email) {
   return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
 }
 
+function validatePhoneAndCourses(body) {
+  let phone = ''
+  if (body.phone !== undefined && body.phone !== null && body.phone !== '') {
+    if (typeof body.phone !== 'string') {
+      return { error: 'Phone number must be a string.' }
+    }
+    phone = body.phone.trim()
+    if (phone && !/^[+\d\s()-]{6,20}$/.test(phone)) {
+      return { error: 'Phone number must be 6–20 valid phone characters.' }
+    }
+  }
+
+  let enrolledCourses = []
+  if (body.enrolledCourses !== undefined) {
+    if (!Array.isArray(body.enrolledCourses)) {
+      return { error: 'enrolledCourses must be an array of course IDs.' }
+    }
+    if (body.enrolledCourses.length > 50) {
+      return { error: 'enrolledCourses cannot exceed 50 items.' }
+    }
+    for (const item of body.enrolledCourses) {
+      if (typeof item !== 'string' || !item.trim() || item.trim().length > 120) {
+        return { error: 'Each enrolledCourses entry must be a non-empty string (max 120 chars).' }
+      }
+      enrolledCourses.push(item.trim())
+    }
+  }
+
+  return { phone, enrolledCourses }
+}
+
 async function identityToolkitCall(endpoint, body) {
   const { accessToken, projectId } = await getGoogleAdminAccessToken()
   const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(
@@ -58,10 +89,6 @@ export default async function handler(req, res) {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
       const password = typeof body.password === 'string' ? body.password : ''
-      const phone = typeof body.phone === 'string' ? body.phone.trim() : ''
-      const enrolledCourses = Array.isArray(body.enrolledCourses)
-        ? body.enrolledCourses.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim())
-        : []
 
       if (name.length < 2 || name.length > 120) {
         return res.status(400).json({ error: 'Student name must be between 2 and 120 characters.' })
@@ -72,6 +99,11 @@ export default async function handler(req, res) {
       if (password.length < 6 || password.length > 128) {
         return res.status(400).json({ error: 'Initial password must be between 6 and 128 characters.' })
       }
+      const validated = validatePhoneAndCourses(body)
+      if (validated.error) {
+        return res.status(400).json({ error: validated.error })
+      }
+      const { phone, enrolledCourses } = validated
 
       const lookup = await identityToolkitCall('accounts:lookup', { email: [email] })
       if (Array.isArray(lookup.users) && lookup.users.length > 0) {
@@ -183,13 +215,14 @@ export default async function handler(req, res) {
     if (action === 'update') {
       const uid = typeof body.uid === 'string' ? body.uid.trim() : ''
       const name = typeof body.name === 'string' ? body.name.trim() : ''
-      const phone = typeof body.phone === 'string' ? body.phone.trim() : ''
-      const enrolledCourses = Array.isArray(body.enrolledCourses)
-        ? body.enrolledCourses.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim())
-        : []
       if (!uid || name.length < 2 || name.length > 120) {
         return res.status(400).json({ error: 'Valid uid and name (2–120 characters) are required.' })
       }
+      const validated = validatePhoneAndCourses(body)
+      if (validated.error) {
+        return res.status(400).json({ error: validated.error })
+      }
+      const { phone, enrolledCourses } = validated
 
       const [lookup, existingDoc] = await Promise.all([
         identityToolkitCall('accounts:lookup', { localId: [uid] }),
@@ -218,10 +251,10 @@ export default async function handler(req, res) {
       } catch (firestoreErr) {
         if (previousDisplayName !== name) {
           try {
-            await identityToolkitCall('accounts:update', {
-              localId: uid,
-              displayName: previousDisplayName,
-            })
+            const rollbackPayload = previousDisplayName
+              ? { localId: uid, displayName: previousDisplayName }
+              : { localId: uid, deleteAttribute: ['DISPLAY_NAME'] }
+            await identityToolkitCall('accounts:update', rollbackPayload)
           } catch (rollbackErr) {
             console.error('[admin/students] Auth rollback failed during update:', {
               uid,
