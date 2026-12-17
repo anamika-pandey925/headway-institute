@@ -1,5 +1,6 @@
 import {
   enforceRateLimit,
+  getFirestoreDocument,
   getGoogleAdminAccessToken,
   handlePreflight,
   isAuthorizedAdminUser,
@@ -123,13 +124,31 @@ export default async function handler(req, res) {
 
     if (action === 'toggle-active') {
       const uid = typeof body.uid === 'string' ? body.uid.trim() : ''
-      const active = Boolean(body.active)
       if (!uid) return res.status(400).json({ error: 'uid is required.' })
+      if (typeof body.active !== 'boolean') {
+        return res.status(400).json({ error: 'active must be a boolean.' })
+      }
+      const active = body.active
 
-      await identityToolkitCall('accounts:update', {
-        localId: uid,
-        disableUser: !active,
-      })
+      const [lookup, existingDoc] = await Promise.all([
+        identityToolkitCall('accounts:lookup', { localId: [uid] }),
+        getFirestoreDocument('students', uid),
+      ])
+      const existingUser = Array.isArray(lookup.users) ? lookup.users[0] : null
+      if (!existingUser || !existingDoc) {
+        return res.status(404).json({ error: 'Student account not found.' })
+      }
+
+      const previousDisabled = Boolean(existingUser.disabled)
+      const targetDisabled = !active
+
+      if (previousDisabled !== targetDisabled) {
+        await identityToolkitCall('accounts:update', {
+          localId: uid,
+          disableUser: targetDisabled,
+        })
+      }
+
       try {
         await setFirestoreDocument(
           'students',
@@ -138,14 +157,26 @@ export default async function handler(req, res) {
           true
         )
       } catch (firestoreErr) {
-        await identityToolkitCall('accounts:update', {
-          localId: uid,
-          disableUser: active,
-        }).catch((rollbackErr) =>
-          console.error('[admin/students] Toggle rollback failed:', rollbackErr)
-        )
+        if (previousDisabled !== targetDisabled) {
+          try {
+            await identityToolkitCall('accounts:update', {
+              localId: uid,
+              disableUser: previousDisabled,
+            })
+          } catch (rollbackErr) {
+            console.error('[admin/students] Auth rollback failed during toggle-active:', {
+              uid,
+              previousDisabled,
+              message: rollbackErr?.message || String(rollbackErr),
+            })
+            return res.status(500).json({
+              error: 'Failed to update student status and failed to roll back Auth state.',
+            })
+          }
+        }
         throw firestoreErr
       }
+
       return res.status(200).json({ uid, active })
     }
 
@@ -156,20 +187,54 @@ export default async function handler(req, res) {
       const enrolledCourses = Array.isArray(body.enrolledCourses)
         ? body.enrolledCourses.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim())
         : []
-      if (!uid || name.length < 2) {
-        return res.status(400).json({ error: 'Valid uid and name are required.' })
+      if (!uid || name.length < 2 || name.length > 120) {
+        return res.status(400).json({ error: 'Valid uid and name (2–120 characters) are required.' })
       }
 
-      await identityToolkitCall('accounts:update', {
-        localId: uid,
-        displayName: name,
-      })
-      await setFirestoreDocument(
-        'students',
-        uid,
-        { name, phone, enrolledCourses, updatedAt: new Date() },
-        true
-      )
+      const [lookup, existingDoc] = await Promise.all([
+        identityToolkitCall('accounts:lookup', { localId: [uid] }),
+        getFirestoreDocument('students', uid),
+      ])
+      const existingUser = Array.isArray(lookup.users) ? lookup.users[0] : null
+      if (!existingUser || !existingDoc) {
+        return res.status(404).json({ error: 'Student account not found.' })
+      }
+
+      const previousDisplayName = typeof existingUser.displayName === 'string' ? existingUser.displayName : ''
+      if (previousDisplayName !== name) {
+        await identityToolkitCall('accounts:update', {
+          localId: uid,
+          displayName: name,
+        })
+      }
+
+      try {
+        await setFirestoreDocument(
+          'students',
+          uid,
+          { name, phone, enrolledCourses, updatedAt: new Date() },
+          true
+        )
+      } catch (firestoreErr) {
+        if (previousDisplayName !== name) {
+          try {
+            await identityToolkitCall('accounts:update', {
+              localId: uid,
+              displayName: previousDisplayName,
+            })
+          } catch (rollbackErr) {
+            console.error('[admin/students] Auth rollback failed during update:', {
+              uid,
+              message: rollbackErr?.message || String(rollbackErr),
+            })
+            return res.status(500).json({
+              error: 'Failed to update student profile and failed to roll back Auth display name.',
+            })
+          }
+        }
+        throw firestoreErr
+      }
+
       return res.status(200).json({ uid, name, phone, enrolledCourses })
     }
 
