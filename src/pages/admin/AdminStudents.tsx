@@ -185,7 +185,7 @@ export default function AdminStudents() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search students by name, email, or phone..."
-          className="input-field pl-10 text-xs py-2.5 dark:bg-slate-900 dark:border-slate-700 dark:text-white"
+          className="input-field !pl-10 text-xs py-2.5 dark:bg-slate-900 dark:border-slate-700 dark:text-white"
         />
       </div>
 

@@ -349,6 +349,24 @@ export async function setFirestoreDocument(collectionName, docId, data, merge = 
   return res.json()
 }
 
+export async function deleteFirestoreDocument(collectionName, docId) {
+  const { accessToken, projectId } = await getGoogleAdminAccessToken()
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/(default)/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`
+
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (res.status === 404) return { deleted: false, notFound: true }
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(`Firestore delete failed (${res.status}): ${text}`)
+  }
+  return { deleted: true }
+}
+
 export async function isAuthorizedAdminUser(decoded) {
   if (!decoded) return false
   if (decoded.admin === true || decoded.role === 'admin') {

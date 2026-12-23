@@ -104,7 +104,7 @@ export default function StudentLoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="student@example.com"
-                  className="input-field pl-10 text-sm"
+                  className="input-field !pl-10 text-sm"
                 />
               </div>
             </div>
@@ -122,7 +122,7 @@ export default function StudentLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="input-field pl-10 pr-10 text-sm"
+                  className="input-field !pl-10 !pr-10 text-sm"
                 />
                 <button
                   type="button"

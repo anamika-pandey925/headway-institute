@@ -4,12 +4,13 @@ import {
   getDocs,
   doc,
   updateDoc,
-  deleteDoc,
   query,
   orderBy,
   serverTimestamp,
 } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from '../../lib/firebase'
+import { useAuth } from '../../contexts/AuthContext'
+import SecureDeleteModal from '../../components/admin/SecureDeleteModal'
 import { buildWhatsAppUrl, openWhatsApp } from '../../lib/constants'
 import {
   Search,
@@ -30,7 +31,9 @@ import { showToast } from '../../lib/toast'
 import { formatDateTime, formatDateShort, exportToCsv } from '../../lib/adminHelpers'
 
 export default function AdminContacts() {
+  const { isAdmin } = useAuth()
   const [messages, setMessages] = useState<ContactMessage[]>([])
+  const [deleteTarget, setDeleteTarget] = useState<ContactMessage | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
@@ -147,17 +150,9 @@ export default function AdminContacts() {
     }
   }
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to permanently delete this contact message?')) return
-    try {
-      await deleteDoc(doc(db, 'contact_messages', id))
-      setMessages((prev) => prev.filter((m) => m.id !== id))
-      if (selectedMessage?.id === id) setSelectedMessage(null)
-      showToast('Message deleted.', 'success')
-    } catch (err) {
-      console.error('Delete message error:', err)
-      showToast('Could not delete message.')
-    }
+  const handleDeleted = (id: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== id))
+    if (selectedMessage?.id === id) setSelectedMessage(null)
   }
 
   const filteredMessages = useMemo(() => {
@@ -356,14 +351,16 @@ export default function AdminContacts() {
                         >
                           <Mail size={15} />
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(msg.id!)}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
-                          title="Delete"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(msg)}
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
+                            title="Secure Delete"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -483,6 +480,17 @@ export default function AdminContacts() {
           </div>
         </div>
       )}
+
+      <SecureDeleteModal
+        isOpen={Boolean(deleteTarget?.id)}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleDeleted}
+        collectionName="contact_messages"
+        docId={deleteTarget?.id || ''}
+        recordTitle={deleteTarget?.name || 'Contact Message'}
+        recordSubtitle={deleteTarget?.email || deleteTarget?.subject || undefined}
+        itemTypeLabel="Contact Message"
+      />
     </div>
   )
 }

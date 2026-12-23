@@ -16,16 +16,16 @@ export interface PresignDownloadResult {
   expiresIn: number
 }
 
-async function getIdTokenOrThrow(): Promise<string> {
+async function getIdTokenOrThrow(forceRefresh = false): Promise<string> {
   const user = auth.currentUser
   if (!user) {
     throw new Error('Authentication required. Please sign in and try again.')
   }
-  return user.getIdToken()
+  return user.getIdToken(forceRefresh)
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const token = await getIdTokenOrThrow()
+async function postJson<T>(url: string, body: unknown, forceRefreshToken = false): Promise<T> {
+  const token = await getIdTokenOrThrow(forceRefreshToken)
   const response = await fetch(url, {
     method: 'POST',
     headers: {
@@ -91,6 +91,14 @@ export async function deleteR2Object(
 
 export async function adminManageStudent(payload: Record<string, unknown>): Promise<unknown> {
   return postJson('/api/admin/students', payload)
+}
+
+export async function secureDeleteRecord(params: {
+  collection: string
+  docId: string
+  confirmationText: string
+}): Promise<{ deleted: boolean; collection: string; docId: string; auditId: string }> {
+  return postJson('/api/admin/secure-delete', params, true)
 }
 
 export function extractYouTubeVideoId(rawUrl: string): string | null {

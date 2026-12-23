@@ -4,12 +4,13 @@ import {
   getDocs,
   doc,
   updateDoc,
-  deleteDoc,
   query,
   orderBy,
   serverTimestamp,
 } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from '../../lib/firebase'
+import { useAuth } from '../../contexts/AuthContext'
+import SecureDeleteModal from '../../components/admin/SecureDeleteModal'
 import { COURSES } from '../../lib/courses'
 import { buildWhatsAppUrl, openWhatsApp } from '../../lib/constants'
 import {
@@ -40,7 +41,9 @@ import {
 } from '../../lib/adminHelpers'
 
 export default function AdminAdmissions() {
+  const { isAdmin } = useAuth()
   const [enquiries, setEnquiries] = useState<Enquiry[]>([])
+  const [deleteTarget, setDeleteTarget] = useState<Enquiry | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
@@ -218,17 +221,9 @@ export default function AdminAdmissions() {
     }
   }
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to permanently delete this admission enquiry?')) return
-    try {
-      await deleteDoc(doc(db, 'admission_enquiries', id))
-      setEnquiries((prev) => prev.filter((e) => e.id !== id))
-      if (selectedEnquiry?.id === id) setSelectedEnquiry(null)
-      showToast('Enquiry deleted.', 'success')
-    } catch (err) {
-      console.error('Failed to delete enquiry:', err)
-      showToast('Could not delete enquiry.')
-    }
+  const handleDeleted = (id: string) => {
+    setEnquiries((prev) => prev.filter((e) => e.id !== id))
+    if (selectedEnquiry?.id === id) setSelectedEnquiry(null)
   }
 
   const availableCourses = useMemo(() => {
@@ -554,14 +549,16 @@ export default function AdminAdmissions() {
                               <Phone size={15} />
                             </a>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(enq.id!)}
-                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
-                            title="Delete"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(enq)}
+                              className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
+                              title="Secure Delete"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -852,6 +849,21 @@ export default function AdminAdmissions() {
           </div>
         </div>
       )}
+
+      <SecureDeleteModal
+        isOpen={Boolean(deleteTarget?.id)}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleDeleted}
+        collectionName="admission_enquiries"
+        docId={deleteTarget?.id || ''}
+        recordTitle={deleteTarget?.studentName || 'Admission Enquiry'}
+        recordSubtitle={
+          deleteTarget
+            ? `${deleteTarget.email || 'No email'} · ${deleteTarget.mobile || ''} · ${deleteTarget.course || ''}`
+            : undefined
+        }
+        itemTypeLabel="Admission Enquiry"
+      />
     </div>
   )
 }
